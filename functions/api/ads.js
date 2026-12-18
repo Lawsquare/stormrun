@@ -59,7 +59,8 @@ async function handleGumroad(request,env){
  const form=await request.formData()
  if(form.get('seller_id')!==env.GUMROAD_SELLER_ID)return reply({},401)
  const saleId=String(form.get('sale_id')||'').trim()
- const orderId=String(form.get('url_params[stormrun_id]')||form.get('stormrun_id')||'').trim()
+ let orderId=String(form.get('url_params[stormrun_id]')||form.get('stormrun_id')||'').trim()
+ if(!orderId&&form.get('url_params')){try{orderId=String(JSON.parse(String(form.get('url_params')))?.stormrun_id||'').trim()}catch{}}
  if(!saleId||!orderId)return reply({ok:true})
  const db=env.ADS,receipt='gr:'+saleId
  if(form.get('refunded')==='true'){
