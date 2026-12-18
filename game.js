@@ -864,9 +864,9 @@ function city(){
  for(let a=-12;a<=12;a++)for(let b=-17;b<=17;b++)blocks.push(building(i+a,j+b))
  ground.position.set(i*55,0,j*55);rebuild()
 }
-const initialRear=212,closingTime=18,runMinimum=30/48
+const initialRear=212,closingTime=22,runMinimum=30/48
 let aperture=1,furthestZ=spawn.z,openingSlope=Math.tan(24*Math.PI/180)
-const segLen=115
+const segLen=125
 const makeCourse=()=>({
  nodes:[{x:0,m:0}],
  trend:Math.random()<.5?-1:1,
@@ -895,9 +895,9 @@ function bankNoise(d,t,seed){
  }
  return value
 }
-function corridorCenter(z){
+function corridorState(z){
  let s=Math.max(0,spawn.z-z)
- if(s<=0)return 0
+ if(s<=0)return [0,0]
  let k=Math.floor(s/segLen)
  while(course.nodes.length<=k+1){
  let prev=course.nodes[course.nodes.length-1],idx=course.nodes.length
@@ -905,34 +905,36 @@ function corridorCenter(z){
  course.trend=-course.trend
  course.hold=2+Math.floor(Math.random()*3)
  }
- let mag=idx===1?.52+Math.random()*.22:.55+Math.random()*.37
+ let mag=idx===1?.85+Math.random()*.35:1.15+Math.random()*.95
  let nextM=course.trend*mag
  let nextX=prev.x+(prev.m+nextM)*.5*segLen
  course.nodes.push({x:nextX,m:nextM})
  }
  let a=course.nodes[k],b=course.nodes[k+1],u=(s-k*segLen)/segLen
- return a.x+segLen*(a.m*u+.5*(b.m-a.m)*u*u)
+ return [a.x+segLen*(a.m*u+.5*(b.m-a.m)*u*u), a.m+(b.m-a.m)*u]
 }
+function corridorCenter(z){return corridorState(z)[0]}
 function banks(z,t=age){
  let d=Math.max(0,front-z)
  let s=Math.max(0,spawn.z-z)
+ let [cx,slope]=corridorState(z)
+ let slant=Math.min(1.55,Math.hypot(1,slope))
  // Shallow water reaches the foundations well before the breaker.
  let base=d*openingSlope
  base-=Math.min(38,Math.max(0,base-20)*.55)
- if(base>56)base=56+(base-56)*.05
- base*=.56
+ if(base>56)base=56+(base-56)*.04
+ base*=.5*slant
  let big=1-Math.exp(-d/65)
  let warp=T.MathUtils.smoothstep(s,15,100)*big
  function wing(seed,p1,p2,sign){
  let n=bankNoise(d,t,seed)
  let curl=big*(Math.pow(n,1.6)*62-11+5*Math.sin(d*.083+t*.64+seed))
- let pinch=warp*(26*Math.sin(s*.024+sign*t*.16+p1)+15*Math.sin(s*.048-sign*t*.11+p2))
- return base+aperture*(curl*.56+pinch+3)-3.5*(1-T.MathUtils.smoothstep(aperture,0,.075))
+ let pinch=warp*(24*Math.sin(s*.024+sign*t*.16+p1)+14*Math.sin(s*.048-sign*t*.11+p2))
+ return base+aperture*(curl*.5+pinch+3)-3.5*(1-T.MathUtils.smoothstep(aperture,0,.075))
  }
- let cx=corridorCenter(z)
  let l=cx-wing(37,course.d,course.e,1), r=cx+wing(93,course.f,course.g,-1)
  if(d>12&&aperture>.1){
- let minW=Math.min(d*.42,(32*aperture+8)*.62)
+ let minW=Math.min(d*.48,(34*aperture+10)*.62*slant)
  if(r-l<minW){let mid=(l+r)*.5;l=mid-minW*.5;r=mid+minW*.5}
  }
  return [l,r]
