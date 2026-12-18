@@ -197,7 +197,23 @@ let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys
 const hash=(i,j,k)=>{let v=Math.sin(i*78.233+j*13.71+k*43.3)*43458.37;return v-Math.floor(v)}
 const normalMax=241
 function building(i,j){
- let w=24+hash(i,j,1)*17,d=25+hash(i,j,2)*15,h=36+hash(i,j,3)**1.6*(normalMax-36)
+ let arch=hash(i,j,5),w,d,h
+ if(arch<.24){
+  // Slender tall spire tower
+  w=15+hash(i,j,1)*8;d=16+hash(i,j,2)*8;h=132+hash(i,j,3)*(normalMax+24-132)
+ }else if(arch<.5){
+  // Wide bulky slab / commercial block
+  let wide=hash(i,j,6)>.5
+  w=wide?34+hash(i,j,1)*11:20+hash(i,j,1)*14
+  d=wide?20+hash(i,j,2)*14:34+hash(i,j,2)*11
+  h=72+hash(i,j,3)**1.2*125
+ }else if(arch<.68){
+  // Shorter squat urban block
+  w=24+hash(i,j,1)*14;d=24+hash(i,j,2)*14;h=44+hash(i,j,3)*64
+ }else{
+  // Standard mid-to-high tower
+  w=22+hash(i,j,1)*14;d=22+hash(i,j,2)*14;h=98+hash(i,j,3)**1.3*(normalMax-98)
+ }
  if(!i)h=83+hash(i,j,3)*53
  if(!i&&!j){w=d=36;h=120}
  if(!i&&j<0&&j>=-3)h=[0,89,133,117][-j]
@@ -575,7 +591,61 @@ function rebuild(){
  facade({x,z,w,d,h,i,j,id})
  if(ribs.count>first)facadeRanges.set(id,[first,ribs.count])
  put(towers,x,h/2,z,w,h,d)
-
+ if((!i&&!j)||h<=deckY+4)continue
+ let extras=balconies.get(id)
+ const addBox=(cx,cy,cz,bw,bh,bd)=>{
+  if(!extras){extras=[];balconies.set(id,extras)}
+  extras.push(new T.Box3().setFromCenterAndSize(V(cx,cy,cz),V(bw,bh,bd)))
+ }
+ // 1. Mid-floor wider overhang / cantilever belt
+ if(h>112&&hash(i,j,61)<.28&&towers.count<4985){
+  let mh=6.5+hash(i,j,65)*6.5
+  let my=Math.max(deckY+16,Math.min(h-mh-10,h*(.42+.28*hash(i,j,62))))
+  let mw=Math.min(48,w+7+hash(i,j,63)*7),md=Math.min(48,d+7+hash(i,j,64)*7)
+  put(towers,x,my,z,mw,mh,md)
+  addBox(x,my,z,mw,mh,md)
+  if(trim.count<4985){
+   put(trim,x,my-mh*.5-.25,z,mw+.4,.5,md+.4,0x1d242e)
+   put(trim,x,my+mh*.5+.2,z,mw+.3,.4,md+.3,0x2b3440)
+  }
+ }
+ // 2. Stepped crown setback
+ let topY=h,topW=w,topD=d
+ if(h>128&&hash(i,j,66)<.26&&towers.count<4985){
+  let cw=w*(.56+.18*hash(i,j,67)),cd=d*(.56+.18*hash(i,j,68)),ch=10+hash(i,j,69)*15
+  put(towers,x,h+ch*.5,z,cw,ch,cd)
+  addBox(x,h+ch*.5,z,cw,ch,cd)
+  topY=h+ch;topW=cw;topD=cd
+ }
+ // 3. Rooftop penthouse / mechanical shack
+ let rKind=hash(i,j,70)
+ if(rKind<.58&&towers.count<4985){
+  let pw=Math.min(topW*.44,5.5+hash(i,j,71)*6.5)
+  let pd=Math.min(topD*.44,5.5+hash(i,j,72)*6.5)
+  let ph=3.6+hash(i,j,73)*3.8
+  let ox=(hash(i,j,74)-.5)*(topW-pw-3),oz=(hash(i,j,75)-.5)*(topD-pd-3)
+  put(towers,x+ox,topY+ph*.5,z+oz,pw,ph,pd)
+  addBox(x+ox,topY+ph*.5,z+oz,pw,ph,pd)
+  if(trim.count<4985)put(trim,x+ox,topY+ph+.22,z+oz,pw+.5,.45,pd+.5,0x27303b)
+ }else if(rKind<.8&&trim.count<4980){
+  // Rooftop HVAC units / utility boxes
+  for(let u=0;u<2;u++){
+   let uw=2.6+hash(i+u,j,76)*2.4,ud=2.2+hash(i,j+u,77)*2,uh=1.8+hash(i+u,j+u,78)*1.5
+   let ox=(hash(i+u,j,79)-.5)*(topW-uw-4),oz=(hash(i,j+u,80)-.5)*(topD-ud-4)
+   put(trim,x+ox,topY+uh*.5,z+oz,uw,uh,ud,u?0x3a434e:0x2d3640)
+  }
+ }
+ // 4. Rooftop antenna masts / spires + aviation warning beacons
+ if((hash(i,j,81)<.46||(topY>175&&hash(i,j,81)<.72))&&trim.count<4980){
+  let poles=hash(i,j,82)<.32?2:1
+  for(let k=0;k<poles;k++){
+   let ph=10+hash(i+k,j,83)*(topY>160?22:12)
+   let ox=(hash(i+k,j,84)-.5)*(topW-5),oz=(hash(i,j+k,85)-.5)*(topD-5)
+   put(trim,x+ox,topY+.75,z+oz,1.5,1.5,1.5,0x2a323c)
+   put(trim,x+ox,topY+ph*.5,z+oz,.36,ph,.36,0x586573)
+   if(k===0&&topY+ph>155&&trim.count<4985)put(trim,x+ox,topY+ph+.35,z+oz,.7,.7,.7,0xff3524)
+  }
+ }
  }
  finish(ribs);finish(towers);finish(trim)
 }
