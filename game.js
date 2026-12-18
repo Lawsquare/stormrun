@@ -2636,7 +2636,8 @@ function applyLang(){
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
- pitchBox.textContent=lang==='zh'?'把你的广告投放到摩天大楼':'Put your ad on the skyline'
+ pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'把你的作品在摩天大楼展示30天':'Display your work on the skyline for 30 days'
+ pitchBox.querySelector('.pitch-go').textContent=lang==='zh'?'投放广告':'Advertise'
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
