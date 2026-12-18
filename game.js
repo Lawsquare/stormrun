@@ -115,53 +115,54 @@ let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys
 const hash=(i,j,k)=>{let v=Math.sin(i*78.233+j*13.71+k*43.3)*43458.37;return v-Math.floor(v)}
 const normalMax=241
 function building(i,j){
- let arch=hash(i,j,5),type='std',w,d,h
- if(arch<.10){
-  // 1. Ultra-slender needle spire skyscraper
-  type='spire';w=11+hash(i,j,1)*5.5;d=11+hash(i,j,2)*5.5;h=185+hash(i,j,3)*125
- }else if(arch<.21){
-  // 2. Massive fat World Trade Center / mega-podium complex
-  type='trade';w=43+hash(i,j,1)*7;d=43+hash(i,j,2)*7;h=108+hash(i,j,3)*64
- }else if(arch<.32){
-  // 3. Grand hotel slab + cantilevered sky-deck
-  type='hotel'
-  let rot=hash(i,j,6)>.5
-  w=rot?42+hash(i,j,1)*7:16+hash(i,j,1)*6
-  d=rot?16+hash(i,j,2)*6:42+hash(i,j,2)*7
-  h=132+hash(i,j,3)*95
- }else if(arch<.43){
-  // 4. Low squat street-level retail shops (extreme height contrast!)
-  type='shop';w=32+hash(i,j,1)*15;d=30+hash(i,j,2)*16;h=86+hash(i,j,3)*18
- }else if(arch<.53){
-  // 5. Crazy top-heavy cantilever / inverted brutalist monster
-  type='cantilever';w=15+hash(i,j,1)*6;d=15+hash(i,j,2)*6;h=135+hash(i,j,3)*95
- }else if(arch<.62){
-  // 6. Stepped ziggurat megastructure
-  type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=102+hash(i,j,3)*36
- }else if(arch<.70){
-  // 7. Heavy industrial block / radar & water-tower roof
-  type='industrial';w=28+hash(i,j,1)*14;d=26+hash(i,j,2)*14;h=96+hash(i,j,3)*58
- }else if(arch<.80){
-  // 8. Gothic multi-spire cathedral + courtyard perimeter walls
+ let arch=hash(i,j,5),type='shop',w,d,h
+ if(arch<.56){
+  // 56%: Low flat-roof houses, street shops & low-rise blocks (5-18m above street)
+  type='shop';w=16+hash(i,j,1)*26;d=16+hash(i,j,2)*24;h=86+hash(i,j,3)*13
+ }else if(arch<.72){
+  // 16%: Low-mid industrial / apartment blocks (12-28m above street)
+  type='industrial';w=22+hash(i,j,1)*18;d=22+hash(i,j,2)*16;h=93+hash(i,j,3)*16
+ }else if(arch<.79){
+  // 7%: Gothic multi-spire cathedral rising moderately above the low roofs
   type='cathedral'
   let rot=hash(i,j,6)>.5
-  w=rot?34+hash(i,j,1)*6:22+hash(i,j,1)*5
-  d=rot?22+hash(i,j,2)*5:34+hash(i,j,2)*6
-  h=106+hash(i,j,3)*30
+  w=rot?32+hash(i,j,1)*6:20+hash(i,j,1)*5
+  d=rot?20+hash(i,j,2)*5:32+hash(i,j,2)*6
+  h=95+hash(i,j,3)*12
+ }else if(arch<.86){
+  // 7%: Mid-rise modern stepped terrace building
+  type='terrace';w=34+hash(i,j,1)*10;d=30+hash(i,j,2)*10;h=91+hash(i,j,3)*10
  }else if(arch<.90){
-  // 9. Modern asymmetric stepped terrace building
-  type='terrace';w=40+hash(i,j,1)*8;d=36+hash(i,j,2)*10;h=96+hash(i,j,3)*22
+  // 4%: Mid-tall hotel or cantilever modern block
+  if(hash(i,j,7)<.55){
+   type='hotel'
+   let rot=hash(i,j,6)>.5
+   w=rot?38+hash(i,j,1)*8:16+hash(i,j,1)*6
+   d=rot?16+hash(i,j,2)*6:38+hash(i,j,2)*8
+   h=118+hash(i,j,3)*34
+  }else{
+   type='cantilever';w=16+hash(i,j,1)*6;d=16+hash(i,j,2)*6;h=112+hash(i,j,3)*32
+  }
+ }else if(arch<.965){
+  // 6.5%: Rare large-footprint high-rise office / trade center / hollow landmark
+  let pick=hash(i,j,8)
+  if(pick<.55){
+   type='trade';w=43+hash(i,j,1)*7;d=40+hash(i,j,2)*10;h=142+hash(i,j,3)*48
+  }else if(pick<.8){
+   type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=112+hash(i,j,3)*26
+  }else{
+   type='hollow';w=44+hash(i,j,1)*6;d=24+hash(i,j,2)*12;h=88+hash(i,j,3)*6
+  }
  }else{
-  // 10. Hollow arch / portal modern skyscraper (fly-through center opening!)
-  type='hollow';w=44+hash(i,j,1)*6;d=24+hash(i,j,2)*12;h=88+hash(i,j,3)*8
+  // 3.5%: Occasional tall slender needle spire landmark
+  type='spire';w=12+hash(i,j,1)*5.5;d=12+hash(i,j,2)*5.5;h=172+hash(i,j,3)*68
  }
- if(!i)h=83+hash(i,j,3)*53
+ if(!i&&j<0&&j>=-3){type='shop';w=28;d=28;h=[0,92,108,98][-j]}
  if(!i&&!j){type='std';w=d=36;h=120}
- if(!i&&j<0&&j>=-3){type='std';h=[0,89,133,117][-j]}
- if(Math.abs(i)<=1&&j>0&&j<=3){type='std';h=45+hash(i,j,4)*60}
+ if(Math.abs(i)<=1&&j>0&&j<=3){type='shop';h=86+hash(i,j,4)*14}
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
  if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
-   type='spire';h=normalMax*(2+.5*hash(i,j,182))
+   type='spire';h=normalMax*(1.35+.35*hash(i,j,182))
  }
  let x=i*55,z=j*55
  return {i,j,x,z,w,h,d,type,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
@@ -627,25 +628,29 @@ function rebuild(){
   topY=h+bh;topW=bw;topD=bd
  }else if(type==='shop'){
   if(trim.count<7975){
-   put(trim,x,h+.6,z,w+.8,1.2,d+.8,0x2a333e)
-   let side=hash(i,j,70)>.5,signCol=[0x9c3228,0x296b7a,0xa66a24,0x495b70][Math.floor(hash(i,j,71)*4)]
-   let sw=side?w*.65:.6,sd=side?.6:d*.65,sh=6.5+hash(i,j,72)*5.5
-   let sx=side?x:x+(hash(i,j,73)>.5?1:-1)*(w*.36),sz=side?z+(hash(i,j,73)>.5?1:-1)*(d*.36):z
-   put(trim,sx,h+sh*.5+1.2,sz,sw,sh,sd,signCol)
+   put(trim,x,h+.5,z,w+.6,1,d+.6,0x2a333e)
+   if(hash(i,j,114)<.32){
+    let side=hash(i,j,70)>.5,signCol=[0x9c3228,0x296b7a,0xa66a24,0x495b70][Math.floor(hash(i,j,71)*4)]
+    let sw=side?w*.58:.55,sd=side?.55:d*.58,sh=4.5+hash(i,j,72)*4.2
+    let sx=side?x:x+(hash(i,j,73)>.5?1:-1)*(w*.36),sz=side?z+(hash(i,j,73)>.5?1:-1)*(d*.36):z
+    put(trim,sx,h+sh*.5+1,sz,sw,sh,sd,signCol)
+   }
   }
-  let pw=6+hash(i,j,74)*5,pd=5+hash(i,j,75)*5,ph=4+hash(i,j,76)*3
-  addTower(x+(hash(i,j,77)-.5)*(w-pw-4),h+ph*.5,z+(hash(i,j,78)-.5)*(d-pd-4),pw,ph,pd)
+  if(hash(i,j,115)<.55){
+   let pw=Math.min(w*.45,4.5+hash(i,j,74)*4.5),pd=Math.min(d*.45,4+hash(i,j,75)*4.5),ph=2.8+hash(i,j,76)*2.6
+   addTower(x+(hash(i,j,77)-.5)*Math.max(0,w-pw-3),h+ph*.5,z+(hash(i,j,78)-.5)*Math.max(0,d-pd-3),pw,ph,pd)
+  }
  }else if(type==='cantilever'){
-  let ovH=26+hash(i,j,79)*34
-  let ovW=Math.min(49,w+20+hash(i,j,80)*12),ovD=Math.min(49,d+16+hash(i,j,81)*12)
-  let shiftX=(hash(i,j,82)-.5)*14,shiftZ=(hash(i,j,83)-.5)*14
+  let ovH=16+hash(i,j,79)*20
+  let ovW=Math.min(46,w+16+hash(i,j,80)*10),ovD=Math.min(46,d+14+hash(i,j,81)*10)
+  let shiftX=(hash(i,j,82)-.5)*10,shiftZ=(hash(i,j,83)-.5)*10
   addTower(x+shiftX,h+ovH*.5,z+shiftZ,ovW,ovH,ovD)
   if(trim.count<7980)put(trim,x+shiftX,h-.4,z+shiftZ,ovW+.6,.8,ovD+.6,0x1e2530)
   topY=h+ovH;topW=ovW;topD=ovD
  }else if(type==='ziggurat'){
   let curY=h,curW=w,curD=d
   for(let tier=0;tier<3;tier++){
-   curW*=.74;curD*=.74;let th=18+hash(i+tier,j,84)*16
+   curW*=.74;curD*=.74;let th=12+hash(i+tier,j,84)*12
    addTower(x,curY+th*.5,z,curW,th,curD)
    curY+=th
   }
@@ -674,10 +679,10 @@ function rebuild(){
     put(trim,sx,ny+needleH*.92,sz,2.6,.4,.4,0x7d8ea0)
    }
   }
-  let bx=w*.38,bz=d*.38,th=24+hash(i,j,101)*22
-  for(let sx of [-1,1])for(let sz of [-1,1])addSpire(x+sx*bx,z+sz*bz,6.5,th,18+hash(i+sx,j+sz,102)*10)
+  let bx=w*.38,bz=d*.38,th=15+hash(i,j,101)*14
+  for(let sx of [-1,1])for(let sz of [-1,1])addSpire(x+sx*bx,z+sz*bz,5.5,th,14+hash(i+sx,j+sz,102)*8)
   // Central taller grand spire
-  addSpire(x,z,10,th+22,28+hash(i,j,103)*14)
+  addSpire(x,z,8.5,th+15,20+hash(i,j,103)*10)
   // Courtyard perimeter stone walls around the cathedral block
   if(trim.count<7960){
    let cw=Math.min(50,w+11),cd=Math.min(50,d+11),wh=7.5,wy=deckY+wh*.5
@@ -691,7 +696,7 @@ function rebuild(){
  }else if(type==='terrace'){
   // Modern asymmetric stepped-terrace architecture (cascading sky decks!)
   let axisX=hash(i,j,104)>.5,dir=hash(i,j,105)>.5?1:-1
-  let steps=4+Math.floor(hash(i,j,106)*2),curY=h,stepH=16+hash(i,j,107)*10
+  let steps=3+Math.floor(hash(i,j,106)*2),curY=h,stepH=9+hash(i,j,107)*6
   for(let s=1;s<=steps;s++){
    let frac=1-s/(steps+1.15)
    let sw=axisX?w*frac:w,sd=axisX?d:d*frac
@@ -704,7 +709,7 @@ function rebuild(){
  }else if(type==='hollow'){
   // Giant modern portal / hollow-center skyscraper (huge fly-through opening in the middle!)
   let axisX=hash(i,j,108)>.5
-  let colH=78+hash(i,j,109)*82,beamH=20+hash(i,j,110)*18
+  let colH=52+hash(i,j,109)*48,beamH=15+hash(i,j,110)*12
   let span=axisX?w:d,thick=axisX?d:w
   let colW=span*.25,sep=span*.375
   if(axisX){
@@ -1205,9 +1210,29 @@ function makeCrawler(){
   q.setFromRotationMatrix(basis.makeBasis(right,axis,side))
  }
  let base=V()
+ let measuring=false,nearest=Infinity
+ const localPlayer=V(),inverseSpin=new T.Quaternion()
+ // Use the posed armour and fingers, not the distant centre of the body.
+ function measure(m,w,h,d){
+  if(p.distanceToSquared(loc)>(nearest+w+h+d)**2)return
+  const v=localPlayer.copy(p).sub(loc).applyQuaternion(inverseSpin.copy(spin).conjugate())
+  const y=Math.max(0,Math.abs(v.y)-h*.5)
+  let distance
+  if(m===plate){
+   distance=Math.hypot(Math.max(0,Math.abs(v.x)-w*.5),y,Math.max(0,Math.abs(v.z)-d*.5))
+  }else if(m===orb||m===lens){
+   distance=Math.max(0,v.length()-w)
+  }else{
+   const taper=m===talon?.91:m===guard?.16:0
+   const r=w*(1-taper*clamp(v.y/h+.5))
+   distance=Math.hypot(y,Math.max(0,Math.hypot(v.x,v.z)-r))
+  }
+  nearest=Math.min(nearest,distance)
+ }
  function piece(m,c,x,y,z,w,h,d,angle=0){
   loc.set(x,y,z).applyQuaternion(q).add(base)
   spin.setFromAxisAngle(Y,angle).premultiply(q)
+  if(measuring)measure(m,w,h,d)
   mat.compose(loc,spin,scale.set(w,h,d))
   m.setMatrixAt(m.count,mat);m.setColorAt(m.count++,color.setHex(c))
  }
@@ -1499,8 +1524,11 @@ function makeCrawler(){
   for(let m of pools)m.count=0
   const body=bodyAt()
   if(captive)directCamera()
+  nearest=Infinity;measuring=mode==='play'&&!captive
   for(let i=0;i<6;i++)limb(i,body)
   graspArm(body)
+  measuring=false
+  if(mode==='play')tentacleGap=captive?0:nearest
   base=body;orient(V(0,0,-1),V(1,0,0))
   piece(orb,dark,0,0,0,122,109,95)
   for(let s of [-1,1]){
@@ -1523,6 +1551,7 @@ function makeCrawler(){
  }
  return {reset:resetHunt,tick,render,contact,animateCapture,captureFX,get captive(){return captive},get snare(){return snare},get feet(){return legs.map(l=>l.foot.clone())},get frontFeet(){return legs.slice(0,2).map(l=>l.foot.z)},get attack(){return attack},set next(t){next=t},set grabAt(t){grabAt=t}}
 }
+let tentacleGap=Infinity
 const crawler=makeCrawler()
 function reset(){
  strikeFrames=0;strikeLight.value=0
@@ -1958,6 +1987,7 @@ const I18N={
   gameTitle:'末日海啸',
   flight:'飞行里程',
   survival:'生存时间',
+  reach:'触手距离',
   start:'开始逃生　 ↗',
   retry:'重新逃生　↻',
   resume:'继续逃生　↗',
@@ -1979,6 +2009,7 @@ const I18N={
   gameTitle:'STORMRUN',
   flight:'FLIGHT',
   survival:'SURVIVAL',
+  reach:'NEAREST ARM',
   start:'START ESCAPE　↗',
   retry:'RETRY ESCAPE　↻',
   resume:'RESUME　↗',
@@ -2005,6 +2036,7 @@ function applyLang(){
  document.title=L.docTitle
  if(typeof hudFlight!=='undefined')hudFlight.textContent=L.flight
  if(typeof hudSurvival!=='undefined')hudSurvival.textContent=L.survival
+ document.getElementById('hudReach').textContent=L.reach
  if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
  if(typeof worksTitle!=='undefined')worksTitle.textContent=L.worksTitle
  document.querySelectorAll('[data-work]').forEach(el=>{
@@ -2096,6 +2128,23 @@ const rainLayers=[
  }
  return {count,alpha,lw,vy,pad:lenBase+32,a,rx,len}
 })
+const reachDisplay=document.getElementById('reachMeters')
+function drawProximity(){
+ const value=String(Math.round(tentacleGap))
+ if(reachDisplay.textContent!==value)reachDisplay.textContent=value
+ const strength=1-T.MathUtils.smoothstep(tentacleGap,0,100)
+ if(strength<=0)return
+ const width=Math.min(W,H)*.21
+ g.save()
+ g.globalAlpha=.17*strength
+ for(const [x,y,dx,dy] of [[0,0,width,0],[W,0,-width,0],[0,0,0,width],[0,H,0,-width]]){
+  const red=g.createLinearGradient(x,y,x+dx,y+dy)
+  red.addColorStop(0,'#e51612');red.addColorStop(.4,'#be100c66');red.addColorStop(1,'#96080000')
+  g.fillStyle=red
+  g.fillRect(Math.min(x,x+dx),Math.min(y,y+dy),Math.abs(dx)||W,Math.abs(dy)||H)
+ }
+ g.restore()
+}
 function draw(t){
  g.clearRect(0,0,W,H)
  if(crawler.captive){crawler.captureFX();return}
@@ -2121,6 +2170,7 @@ function draw(t){
  g.strokeStyle='rgba(164,231,255,'+Math.random()*.38*speed+')';g.beginPath();g.moveTo(x*k,y*k);g.lineTo(x*(k+.4),y*(k+.4));g.stroke()}
  g.restore()}
  cable(t)
+ drawProximity()
  g.save();g.translate(W/2,H/2);g.strokeStyle='#dcffff';g.lineWidth=2;g.shadowColor='black';g.shadowBlur=4
  for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(7,0);g.lineTo(13,0);g.stroke()}
  g.fillStyle='#aaffff';g.fillRect(-1,-1,3,3);g.restore()
