@@ -22,7 +22,7 @@ function surface(roof){
 }
 let wall=surface(false),roof=surface(true)
 function batch(mat,n=5000){let o=new T.InstancedMesh(box,mat,n);o.frustumCulled=false;S.add(o);return o}
-let towers=batch([wall,wall,roof,wall,wall,wall]),trim=batch(new T.MeshBasicMaterial()),bits=batch(new T.MeshBasicMaterial(),6000),dummy=new T.Object3D(),tmpColor=new T.Color()
+let towers=batch([wall,wall,roof,wall,wall,wall],8000),trim=batch(new T.MeshBasicMaterial(),8000),bits=batch(new T.MeshBasicMaterial(),6000),dummy=new T.Object3D(),tmpColor=new T.Color()
 function put(o,x,y,z,w,h,d,color,a=0){
  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(a,a*.4,a*.7);dummy.updateMatrix()
  if(color){tmpColor.set(color);o.setColorAt(o.count,tmpColor)}o.setMatrixAt(o.count++,dummy.matrix)
@@ -115,32 +115,43 @@ let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys
 const hash=(i,j,k)=>{let v=Math.sin(i*78.233+j*13.71+k*43.3)*43458.37;return v-Math.floor(v)}
 const normalMax=241
 function building(i,j){
- let arch=hash(i,j,5),w,d,h
- if(arch<.24){
-  // Slender tall spire tower
-  w=15+hash(i,j,1)*8;d=16+hash(i,j,2)*8;h=132+hash(i,j,3)*(normalMax+24-132)
- }else if(arch<.5){
-  // Wide bulky slab / commercial block
-  let wide=hash(i,j,6)>.5
-  w=wide?34+hash(i,j,1)*11:20+hash(i,j,1)*14
-  d=wide?20+hash(i,j,2)*14:34+hash(i,j,2)*11
-  h=72+hash(i,j,3)**1.2*125
- }else if(arch<.68){
-  // Shorter squat urban block
-  w=24+hash(i,j,1)*14;d=24+hash(i,j,2)*14;h=44+hash(i,j,3)*64
+ let arch=hash(i,j,5),type='std',w,d,h
+ if(arch<.15){
+  // 1. Ultra-slender needle spire skyscraper
+  type='spire';w=11+hash(i,j,1)*5.5;d=11+hash(i,j,2)*5.5;h=185+hash(i,j,3)*125
+ }else if(arch<.31){
+  // 2. Massive fat World Trade Center / mega-podium complex
+  type='trade';w=43+hash(i,j,1)*7;d=43+hash(i,j,2)*7;h=108+hash(i,j,3)*64
+ }else if(arch<.47){
+  // 3. Grand hotel slab or twin-tower skybridge landmark
+  type='hotel'
+  let rot=hash(i,j,6)>.5
+  w=rot?42+hash(i,j,1)*7:16+hash(i,j,1)*6
+  d=rot?16+hash(i,j,2)*6:42+hash(i,j,2)*7
+  h=132+hash(i,j,3)*95
+ }else if(arch<.63){
+  // 4. Low squat street-level retail shops (extreme height contrast!)
+  type='shop';w=32+hash(i,j,1)*15;d=30+hash(i,j,2)*16;h=86+hash(i,j,3)*18
+ }else if(arch<.77){
+  // 5. Crazy top-heavy cantilever / inverted brutalist monster
+  type='cantilever';w=15+hash(i,j,1)*6;d=15+hash(i,j,2)*6;h=135+hash(i,j,3)*95
+ }else if(arch<.90){
+  // 6. Stepped ziggurat megastructure
+  type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=102+hash(i,j,3)*36
  }else{
-  // Standard mid-to-high tower
-  w=22+hash(i,j,1)*14;d=22+hash(i,j,2)*14;h=98+hash(i,j,3)**1.3*(normalMax-98)
+  // 7. Heavy industrial block / radar & water-tower roof
+  type='industrial';w=28+hash(i,j,1)*14;d=26+hash(i,j,2)*14;h=96+hash(i,j,3)*58
  }
  if(!i)h=83+hash(i,j,3)*53
- if(!i&&!j){w=d=36;h=120}
- if(!i&&j<0&&j>=-3)h=[0,89,133,117][-j]
- if(Math.abs(i)<=1&&j>0&&j<=3)h=45+hash(i,j,4)*60
+ if(!i&&!j){type='std';w=d=36;h=120}
+ if(!i&&j<0&&j>=-3){type='std';h=[0,89,133,117][-j]}
+ if(Math.abs(i)<=1&&j>0&&j<=3){type='std';h=45+hash(i,j,4)*60}
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
- if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000)
-   h=normalMax*(2+.5*hash(i,j,182))
+ if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
+   type='spire';h=normalMax*(2+.5*hash(i,j,182))
+ }
  let x=i*55,z=j*55
- return {i,j,x,z,w,h,d,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+ return {i,j,x,z,w,h,d,type,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
 }
 const rigScene=new T.Scene(),eyeCam=new T.PerspectiveCamera(57,1,.01,5),gun=new T.Group()
 rigScene.add(gun,new T.HemisphereLight(0xcdeaff,0x413a56,1.5))
@@ -503,65 +514,115 @@ function facade({x,z,w,d,h,i,j,id}){
 function rebuild(){
  ribs.count=0;balconies.clear();facadeRanges.clear()
  towers.count=trim.count=0
- for(let {x,z,w,h,d,i,j,id} of blocks){
+ for(let {x,z,w,h,d,type,i,j,id} of blocks){
  if(z-d/2>front+195||dead.has(id))continue
  let first=ribs.count
  facade({x,z,w,d,h,i,j,id})
  if(ribs.count>first)facadeRanges.set(id,[first,ribs.count])
  put(towers,x,h/2,z,w,h,d)
- if((!i&&!j)||h<=deckY+4)continue
+ if((!i&&!j)||h<=deckY+2)continue
  let extras=balconies.get(id)
  const addBox=(cx,cy,cz,bw,bh,bd)=>{
   if(!extras){extras=[];balconies.set(id,extras)}
   extras.push(new T.Box3().setFromCenterAndSize(V(cx,cy,cz),V(bw,bh,bd)))
  }
- // 1. Mid-floor wider overhang / cantilever belt
- if(h>112&&hash(i,j,61)<.28&&towers.count<4985){
-  let mh=6.5+hash(i,j,65)*6.5
-  let my=Math.max(deckY+16,Math.min(h-mh-10,h*(.42+.28*hash(i,j,62))))
-  let mw=Math.min(48,w+7+hash(i,j,63)*7),md=Math.min(48,d+7+hash(i,j,64)*7)
-  put(towers,x,my,z,mw,mh,md)
-  addBox(x,my,z,mw,mh,md)
-  if(trim.count<4985){
-   put(trim,x,my-mh*.5-.25,z,mw+.4,.5,md+.4,0x1d242e)
-   put(trim,x,my+mh*.5+.2,z,mw+.3,.4,md+.3,0x2b3440)
-  }
+ const addTower=(cx,cy,cz,bw,bh,bd)=>{
+  if(towers.count>=7985)return
+  put(towers,cx,cy,cz,bw,bh,bd);addBox(cx,cy,cz,bw,bh,bd)
  }
- // 2. Stepped crown setback
  let topY=h,topW=w,topD=d
- if(h>128&&hash(i,j,66)<.26&&towers.count<4985){
-  let cw=w*(.56+.18*hash(i,j,67)),cd=d*(.56+.18*hash(i,j,68)),ch=10+hash(i,j,69)*15
-  put(towers,x,h+ch*.5,z,cw,ch,cd)
-  addBox(x,h+ch*.5,z,cw,ch,cd)
-  topY=h+ch;topW=cw;topD=cd
- }
- // 3. Rooftop penthouse / mechanical shack
- let rKind=hash(i,j,70)
- if(rKind<.58&&towers.count<4985){
-  let pw=Math.min(topW*.44,5.5+hash(i,j,71)*6.5)
-  let pd=Math.min(topD*.44,5.5+hash(i,j,72)*6.5)
-  let ph=3.6+hash(i,j,73)*3.8
-  let ox=(hash(i,j,74)-.5)*(topW-pw-3),oz=(hash(i,j,75)-.5)*(topD-pd-3)
-  put(towers,x+ox,topY+ph*.5,z+oz,pw,ph,pd)
-  addBox(x+ox,topY+ph*.5,z+oz,pw,ph,pd)
-  if(trim.count<4985)put(trim,x+ox,topY+ph+.22,z+oz,pw+.5,.45,pd+.5,0x27303b)
- }else if(rKind<.8&&trim.count<4980){
-  // Rooftop HVAC units / utility boxes
-  for(let u=0;u<2;u++){
-   let uw=2.6+hash(i+u,j,76)*2.4,ud=2.2+hash(i,j+u,77)*2,uh=1.8+hash(i+u,j+u,78)*1.5
-   let ox=(hash(i+u,j,79)-.5)*(topW-uw-4),oz=(hash(i,j+u,80)-.5)*(topD-ud-4)
-   put(trim,x+ox,topY+uh*.5,z+oz,uw,uh,ud,u?0x3a434e:0x2d3640)
+ if(type==='spire'){
+  let cw1=w*.74,cd1=d*.74,ch1=16+hash(i,j,61)*14
+  addTower(x,h+ch1*.5,z,cw1,ch1,cd1)
+  let cw2=w*.48,cd2=d*.48,ch2=14+hash(i,j,62)*12
+  addTower(x,h+ch1+ch2*.5,z,cw2,ch2,cd2)
+  topY=h+ch1+ch2;topW=cw2;topD=cd2
+  if(trim.count<7980){
+   let sh=26+hash(i,j,63)*22
+   put(trim,x,topY+sh*.5,z,.45,sh,.45,0x647485)
+   put(trim,x,topY+sh+.5,z,.95,.95,.95,0xff3020)
+  }
+ }else if(type==='trade'){
+  let ringY=Math.max(deckY+14,h*.62),rw=Math.min(51,w+5),rd=Math.min(51,d+5),rh=8+hash(i,j,64)*6
+  addTower(x,ringY,z,rw,rh,rd)
+  if(trim.count<7980){
+   put(trim,x,ringY-rh*.5-.3,z,rw+.5,.6,rd+.5,0x1a222c)
+   put(trim,x,ringY+rh*.5+.3,z,rw+.5,.6,rd+.5,0x2f3b48)
+  }
+  if(hash(i,j,65)<.62){
+   let th=26+hash(i,j,66)*38,tw=w*.34,td=d*.64,sep=w*.26
+   addTower(x-sep,h+th*.5,z,tw,th,td)
+   addTower(x+sep,h+th*.5,z,tw,th,td)
+   if(hash(i,j,67)<.55)addTower(x,h+th-4,z,sep*2+tw*.4,7,td*.55)
+   topY=h+th;topW=tw;topD=td
+  }else{
+   let aw=w*.7,ad=d*.7,ah=11+hash(i,j,68)*10
+   addTower(x,h+ah*.5,z,aw,ah,ad)
+   topY=h+ah;topW=aw;topD=ad
+  }
+ }else if(type==='hotel'){
+  let wideX=w>d
+  let bw=wideX?Math.min(51,w+8):Math.min(36,w+10)
+  let bd=wideX?Math.min(36,d+10):Math.min(51,d+8)
+  let bh=9+hash(i,j,69)*6
+  addTower(x,h+bh*.5,z,bw,bh,bd)
+  if(trim.count<7980){
+   put(trim,x,h+bh+.45,z,bw+.6,.7,bd+.6,0x2a3644)
+   put(trim,x,h+.3,z,bw+.4,.55,bd+.4,0x78563a)
+  }
+  topY=h+bh;topW=bw;topD=bd
+ }else if(type==='shop'){
+  if(trim.count<7975){
+   put(trim,x,h+.6,z,w+.8,1.2,d+.8,0x2a333e)
+   let side=hash(i,j,70)>.5,signCol=[0x9c3228,0x296b7a,0xa66a24,0x495b70][Math.floor(hash(i,j,71)*4)]
+   let sw=side?w*.65:.6,sd=side?.6:d*.65,sh=6.5+hash(i,j,72)*5.5
+   let sx=side?x:x+(hash(i,j,73)>.5?1:-1)*(w*.36),sz=side?z+(hash(i,j,73)>.5?1:-1)*(d*.36):z
+   put(trim,sx,h+sh*.5+1.2,sz,sw,sh,sd,signCol)
+  }
+  let pw=6+hash(i,j,74)*5,pd=5+hash(i,j,75)*5,ph=4+hash(i,j,76)*3
+  addTower(x+(hash(i,j,77)-.5)*(w-pw-4),h+ph*.5,z+(hash(i,j,78)-.5)*(d-pd-4),pw,ph,pd)
+ }else if(type==='cantilever'){
+  let ovH=26+hash(i,j,79)*34
+  let ovW=Math.min(49,w+20+hash(i,j,80)*12),ovD=Math.min(49,d+16+hash(i,j,81)*12)
+  let shiftX=(hash(i,j,82)-.5)*14,shiftZ=(hash(i,j,83)-.5)*14
+  addTower(x+shiftX,h+ovH*.5,z+shiftZ,ovW,ovH,ovD)
+  if(trim.count<7980)put(trim,x+shiftX,h-.4,z+shiftZ,ovW+.6,.8,ovD+.6,0x1e2530)
+  topY=h+ovH;topW=ovW;topD=ovD
+ }else if(type==='ziggurat'){
+  let curY=h,curW=w,curD=d
+  for(let tier=0;tier<3;tier++){
+   curW*=.74;curD*=.74;let th=18+hash(i+tier,j,84)*16
+   addTower(x,curY+th*.5,z,curW,th,curD)
+   curY+=th
+  }
+  topY=curY;topW=curW;topD=curD
+ }else if(type==='industrial'){
+  if(hash(i,j,85)<.55){
+   let gy=Math.max(deckY+12,h*.55),gw=Math.min(49,w+10),gd=Math.min(49,d+10)
+   addTower(x,gy,z,gw,7,gd)
+  }
+  if(trim.count<7975){
+   let tx=x+(hash(i,j,86)-.5)*(w*.45),tz=z+(hash(i,j,87)-.5)*(d*.45)
+   put(trim,tx,h+3.5,tz,1.4,7,1.4,0x2b333d)
+   put(trim,tx,h+9.5,tz,6.5,6.5,6.5,0x49535e)
+   put(trim,tx,h+13.2,tz,7.2,1,7.2,0x272f38)
   }
  }
- // 4. Rooftop antenna masts / spires + aviation warning beacons
- if((hash(i,j,81)<.46||(topY>175&&hash(i,j,81)<.72))&&trim.count<4980){
-  let poles=hash(i,j,82)<.32?2:1
-  for(let k=0;k<poles;k++){
-   let ph=10+hash(i+k,j,83)*(topY>160?22:12)
-   let ox=(hash(i+k,j,84)-.5)*(topW-5),oz=(hash(i,j+k,85)-.5)*(topD-5)
-   put(trim,x+ox,topY+.75,z+oz,1.5,1.5,1.5,0x2a323c)
-   put(trim,x+ox,topY+ph*.5,z+oz,.36,ph,.36,0x586573)
-   if(k===0&&topY+ph>155&&trim.count<4985)put(trim,x+ox,topY+ph+.35,z+oz,.7,.7,.7,0xff3524)
+ if(type!=='shop'&&type!=='spire'){
+  if(hash(i,j,88)<.48){
+   let pw=Math.min(topW*.42,5.5+hash(i,j,89)*6),pd=Math.min(topD*.42,5.5+hash(i,j,90)*6),ph=3.8+hash(i,j,91)*3.6
+   let ox=(hash(i,j,92)-.5)*Math.max(0,topW-pw-3),oz=(hash(i,j,93)-.5)*Math.max(0,topD-pd-3)
+   addTower(x+ox,topY+ph*.5,z+oz,pw,ph,pd)
+  }
+  if((hash(i,j,94)<.42||topY>175)&&trim.count<7980){
+   let poles=hash(i,j,95)<.3?2:1
+   for(let k=0;k<poles;k++){
+    let ph=12+hash(i+k,j,96)*(topY>165?22:12)
+    let ox=(hash(i+k,j,97)-.5)*Math.max(0,topW-5),oz=(hash(i+k,j,98)-.5)*Math.max(0,topD-5)
+    put(trim,x+ox,topY+.75,z+oz,1.5,1.5,1.5,0x2a323c)
+    put(trim,x+ox,topY+ph*.5,z+oz,.36,ph,.36,0x586573)
+    if(k===0&&topY+ph>155&&trim.count<7985)put(trim,x+ox,topY+ph+.35,z+oz,.75,.75,.75,0xff3524)
+   }
   }
  }
  }
