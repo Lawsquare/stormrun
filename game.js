@@ -638,7 +638,9 @@ const signMeshes=[...signFaces,signSteel,signDark,bulbs],signPose=new T.Matrix4(
 let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
 function planSigns(byId){
  signs=[]
- for(const b of byId.values()){
+ const pool=new Map(byId)
+ for(const [id,a] of remnants)if(!pool.has(id)&&age-a.start<fadeEnd)pool.set(id,a.b)
+ for(const b of pool.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
   if(feature||(b.h>=93&&b.w>=15&&hash(b.i,b.j,411)<=.20)){
@@ -699,7 +701,8 @@ function drawSigns(){
  }
  for(const {b,style,sideDir,w,h,y:my,z:mz,face} of signs){
   const a=remnants.get(b.id)
-  if(a&&age-a.start>=solidDelay)continue
+  if(dead.has(b.id)&&!a)continue
+  if(a&&age-a.start>=fadeEnd)continue
   if(style==='mini'){
    // Window-sized double-sided street lightbox jutting out between buildings
    const gap=.95,ox=sideDir*(b.w*.5+gap+w*.5)
@@ -2083,24 +2086,13 @@ function releaseGrip(){
  hook=null;hover=0;safeUntil=0
 }
 function street(){
- const j0=Math.round(p.z/8)
+ const j0=Math.round(p.z/8),i0=Math.round(p.x/8)
  for(let [key,q] of paving)if(Math.abs(q.z-p.z)>236||Math.abs(q.x-p.x)>235)paving.delete(key)
  for(let j=j0-27;j<=j0+18;j++){
  let z=j*8
- if(z>front+10)continue
- let [l,r]=banks(z)
- for(let i=Math.round(p.x/8)-23;i<=Math.round(p.x/8)+23;i++){
- let id=i+','+j,x=i*8
- if(sunk.has(id))continue
- let dist=Math.min(x-l,r-x,front-z)
- if(dist<3.5){
- sunk.add(id)
- if(paving.has(id)){
- let dir=currentAt({x,z})
- let q=splinter(x,deckY-.4,z,7.93,.8,7.93,dir,age+.25+Math.random()*.45,0x3f4350,true)
- paving.set(id,q);if(Math.abs(x-p.x)<145&&Math.abs(z-p.z)<145)spray(x,deckY,z,dir,q.birth,6)
- }
- }else if(!paving.has(id))paving.set(id,{x,y:deckY-.4,z,birth:Infinity,color:hash(i,j,42)>.5?0x363d4a:0x41434d})
+ for(let i=i0-23;i<=i0+23;i++){
+ let id=i+','+j
+ if(!paving.has(id))paving.set(id,{x:i*8,y:deckY-.4,z,birth:Infinity,color:hash(i,j,42)>.5?0x363d4a:0x41434d})
  }}
 }
 function erode(){
