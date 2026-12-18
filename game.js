@@ -2635,12 +2635,11 @@ function applyLang(){
  picks.forEach((el,n)=>el.setAttribute('aria-label',cards[n].dataset.custom||L.works[n][0]))
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
- pitchBox.firstElementChild.textContent=lang==='zh'?'在这里投放广告 ＋':'Advertise here ＋'
- const launch=document.createElement('a')
- launch.href=(location.protocol==='file:'?'https://stormrun-8f5.pages.dev':'')+'/advertise?lang='+lang
- launch.target='_blank';launch.rel='noopener noreferrer';launch.style.color='#9bf6ff'
- launch.textContent=lang==='zh'?'24 小时 $0.99 起 · 预览并提交广告':'From $0.99 for 24 hours · Preview and submit'
- pitchBox.lastElementChild.replaceChildren(launch)
+ pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
+ pitchBox.querySelector('.pitch-kicker').textContent=lang==='zh'?'城市 3D 广告位 · 30 天展示':'CITY 3D BILLBOARDS · 30 DAYS'
+ pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'把你的作品挂上摩天大楼':'Put your art on the skyline'
+ pitchBox.querySelector('.pitch-sub').textContent=lang==='zh'?'¥35 / $4.99 起 · 微信/支付宝/卡自助投放':'From $4.99 · Self-serve upload & preview'
+ pitchBox.querySelector('.pitch-go').textContent=lang==='zh'?'投放广告 ↗':'Advertise ↗'
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
@@ -2673,7 +2672,7 @@ function panel(m,reason='washed'){
  if(typeof moreWorks!=='undefined'){
   moreWorks.hidden=m!=='lost'&&m!=='pause'
   moreWorks.classList.remove('show')
-  if(m==='lost'||m==='pause'){pitchBox.open=false;showSlide(slide+1)}
+  if(m==='lost'||m==='pause'){showSlide(slide+1)}
  }
  if(document.pointerLockElement)document.exitPointerLock()
  score.hidden=false
