@@ -865,7 +865,7 @@ function makeCrawler(){
  function animateCapture(dt){
   captive.time+=dt
   if(captive.time>=2.85){
-   panel('lost');titleText.textContent='被吞噬'
+   panel('lost','swallowed')
   }
  }
  function directCamera(){
@@ -941,7 +941,7 @@ function makeCrawler(){
     if(!touches&&!(attack?.i===i&&h>=-1.5&&h<=2))continue
    }
    if(attack?.i===i&&!attack.hit&&age-attack.start>2.85)impact(attack)
-   panel('lost');titleText.textContent='被碾碎';return
+   panel('lost','crushed');return
   }
  }
  function tick(dt){
@@ -1553,21 +1553,106 @@ function step(dt){
  checkFlood()
  city()
 }
-function panel(m){
+const I18N={
+ zh:{
+  docTitle:'末日海啸 / REDSHIFT',
+  gameTitle:'末日海啸',
+  flight:'飞行里程',
+  survival:'生存时间',
+  start:'开始逃生　 ↗',
+  retry:'重新逃生　↻',
+  resume:'继续逃生　↗',
+  pause:'已暂停',
+  washed:'被冲走',
+  swallowed:'被吞噬',
+  crushed:'被碾碎',
+  score:(m,t)=>'飞行里程 '+m+' 米　/　生存 '+t,
+  worksTitle:'更多正方形劳伦斯的作品',
+  works:[
+   ['烟花大战','烟花塔防联机 · 免费游玩'],
+   ['烛光迷局：悲鸣','黑白手绘克苏鲁解谜'],
+   ['【互动视频】窗边 | 微恐猎奇','B站微恐互动视频']
+  ],
+  toggle:'EN / 中文'
+ },
+ en:{
+  docTitle:'DOOMSDAY TSUNAMI / REDSHIFT',
+  gameTitle:'DOOMSDAY TSUNAMI',
+  flight:'FLIGHT',
+  survival:'SURVIVAL',
+  start:'START ESCAPE　↗',
+  retry:'RETRY ESCAPE　↻',
+  resume:'RESUME　↗',
+  pause:'PAUSED',
+  washed:'SWEPT AWAY',
+  swallowed:'SWALLOWED',
+  crushed:'CRUSHED',
+  score:(m,t)=>'FLIGHT '+m+' M　/　SURVIVED '+t,
+  worksTitle:"Explore more Lawsquare's Game",
+  works:[
+   ['Firework War','Free on Steam · Firework Tower Defense'],
+   ['Candlelight: Lament','Steam · Lovecraftian Hand-Drawn Mystery'],
+   ['[Interactive Video] By the Window','Bilibili · Mild Horror & Bizarre']
+  ],
+  toggle:'中文 / EN'
+ }
+}
+const urlLang=new URLSearchParams(location.search).get('lang')
+let lang=urlLang==='en'||urlLang==='zh'?urlLang:(localStorage.getItem('stormrun_lang')||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'))
+let lostReason='washed'
+function applyLang(){
+ const L=I18N[lang]
+ document.documentElement.lang=lang==='en'?'en':'zh-CN'
+ document.title=L.docTitle
+ if(typeof hudFlight!=='undefined')hudFlight.textContent=L.flight
+ if(typeof hudSurvival!=='undefined')hudSurvival.textContent=L.survival
+ if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
+ if(typeof worksTitle!=='undefined')worksTitle.textContent=L.worksTitle
+ document.querySelectorAll('[data-work]').forEach(el=>{
+  const [idx,field]=el.dataset.work.split('-')
+  el.textContent=L.works[+idx][field==='name'?0:1]
+ })
+ if(mode==='intro'){
+  titleText.textContent=L.gameTitle
+  go.textContent=L.start
+ }else if(mode==='lost'||mode==='pause'){
+  titleText.textContent=mode==='lost'?(L[lostReason]||L.washed):L.pause
+  score.textContent=L.score(Math.floor(flight),clockText())
+  go.textContent=mode==='lost'?L.retry:L.resume
+ }
+}
+if(typeof langBtn!=='undefined'){
+ langBtn.onclick=e=>{
+  e.stopPropagation()
+  lang=lang==='zh'?'en':'zh'
+  try{localStorage.setItem('stormrun_lang',lang)}catch{}
+  applyLang()
+ }
+}
+applyLang()
+function panel(m,reason='washed'){
  ambience?.fade(0)
  playingThunder?.stop()
- mode=m;keys={};menu.hidden=hud.hidden=false
+ mode=m;if(m==='lost')lostReason=reason
+ keys={};menu.hidden=hud.hidden=false
+ if(typeof langBtn!=='undefined')langBtn.hidden=false
+ if(typeof moreWorks!=='undefined'){
+  moreWorks.hidden=m!=='lost'
+  moreWorks.classList.remove('show')
+  if(m==='lost'){void moreWorks.offsetWidth;moreWorks.classList.add('show')}
+ }
  if(document.pointerLockElement)document.exitPointerLock()
- titleText.textContent=m==='lost'?'被冲走':'已暂停'
  score.hidden=false
- score.textContent='飞行里程 '+Math.floor(flight)+' 米　/　生存 '+clockText()
- go.textContent=m==='lost'?'重新逃生　↻':'继续逃生　↗'
+ applyLang()
 }
 go.onclick=()=>{
  enableThunder()
  ambience?.fade(1)
  if(mode!=='pause')reset()
- mode='play';menu.hidden=true;hud.hidden=false;world.requestPointerLock()
+ mode='play';menu.hidden=true;hud.hidden=false
+ if(typeof langBtn!=='undefined')langBtn.hidden=true
+ if(typeof moreWorks!=='undefined'){moreWorks.hidden=true;moreWorks.classList.remove('show')}
+ world.requestPointerLock()
 }
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&mode==='play')panel('pause')}
 onblur=()=>{if(mode==='play')panel('pause')}

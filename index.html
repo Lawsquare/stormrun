@@ -1,12 +1,76 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>末日海啸 / REDSHIFT</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>末日海啸 / REDSHIFT</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080f1b;color:#effaff;font:14px Arial,"Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
-canvas,main{position:fixed;inset:0;width:100%;height:100%}main{background:linear-gradient(0deg,#020814ec,transparent 57%),linear-gradient(90deg,#02091792,transparent 65%);display:flex;align-items:flex-end;padding:6vw}
-section{position:relative}small{font:bold 12px monospace;letter-spacing:4px;color:#88edff}h1{font:italic 1000 clamp(76px,10vw,170px)/1 Arial,"Microsoft YaHei",sans-serif;margin:16px 0;letter-spacing:-.07em;text-shadow:4px 3px #ca183b}
-b{color:#ff405b}p{color:#c5d6e5;letter-spacing:2px;line-height:2}button{cursor:pointer;background:#9bf6ff;border:none;color:#071523;padding:16px 32px;font:bold 17px Arial;letter-spacing:3px;transform:skew(-9deg);margin:16px 0}button:hover{background:white}
-#hud{position:absolute;top:4vh;left:3vw;text-shadow:0 2px 6px black;border-left:3px solid cyan;padding-left:14px}strong{font:italic bold 36px monospace} [hidden]{display:none!important}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}
+main{background:linear-gradient(0deg,#020814ec,transparent 57%),linear-gradient(90deg,#02091792,transparent 65%);display:flex;align-items:flex-end;justify-content:space-between;gap:4vw;padding:6vw}
+section{position:relative;min-width:0}
+small{font:bold 12px monospace;letter-spacing:4px;color:#88edff}
+h1{font:italic 1000 clamp(62px,8.6vw,152px)/1 Arial,"Microsoft YaHei",sans-serif;margin:16px 0;letter-spacing:-.05em;text-shadow:4px 3px #ca183b}
+b{color:#ff405b}p{color:#c5d6e5;letter-spacing:2px;line-height:2}
+button{cursor:pointer;background:#9bf6ff;border:none;color:#071523;padding:16px 32px;font:bold 17px Arial,"Microsoft YaHei",sans-serif;letter-spacing:3px;transform:skew(-9deg);margin:16px 0;transition:background .18s,transform .18s}
+button:hover{background:#fff;transform:skew(-9deg) translateX(4px)}
+#hud{position:absolute;top:4vh;left:3vw;text-shadow:0 2px 6px black;border-left:3px solid cyan;padding-left:14px;pointer-events:none}
+strong{font:italic bold 36px monospace}
+[hidden]{display:none!important}
+#langBtn{position:fixed;top:3.5vh;right:3vw;z-index:20;margin:0;padding:8px 16px;font:bold 12px monospace,"Microsoft YaHei",sans-serif;letter-spacing:2px;color:#c9f6ff;background:rgba(7,19,34,.72);border:1px solid rgba(136,237,255,.38);backdrop-filter:blur(8px);transform:skew(-9deg);transition:all .2s ease}
+#langBtn:hover{background:#9bf6ff;color:#071523;border-color:#9bf6ff;transform:skew(-9deg) translateY(-1px)}
+#moreWorks{position:relative;width:min(390px,38vw);display:flex;flex-direction:column;gap:12px;align-self:center}
+.works-head{display:flex;align-items:center;gap:10px;padding-bottom:6px;border-bottom:1px solid rgba(136,237,255,.22)}
+.works-bar{width:3px;height:16px;background:linear-gradient(180deg,#88edff,#ff405b);box-shadow:0 0 10px rgba(136,237,255,.65)}
+#worksTitle{font:700 14px/1.3 Arial,"Microsoft YaHei",sans-serif;letter-spacing:1.8px;color:#bcefff;text-transform:uppercase;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.works-list{display:flex;flex-direction:column;gap:11px}
+.work-card{position:relative;display:flex;align-items:center;gap:13px;padding:9px 14px 9px 10px;text-decoration:none;color:#effaff;background:linear-gradient(120deg,rgba(10,22,38,.86),rgba(6,14,26,.72));border:1px solid rgba(136,237,255,.2);border-left:3px solid rgba(136,237,255,.5);border-radius:8px;backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(0,0,0,.42);overflow:hidden;transform:translateX(0);transition:transform .28s cubic-bezier(.22,1,.36,1),border-color .25s,background .25s,box-shadow .25s}
+.work-card::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(136,237,255,.14),transparent 65%);opacity:0;transition:opacity .25s}
+.work-card:hover{transform:translateX(-12px);border-color:rgba(155,246,255,.72);border-left-color:#9bf6ff;background:linear-gradient(120deg,rgba(15,36,60,.94),rgba(8,20,36,.84));box-shadow:0 14px 34px rgba(0,0,0,.58),0 0 18px rgba(136,237,255,.16)}
+.work-card:hover::before{opacity:1}
+.work-thumb{position:relative;flex:0 0 124px;height:70px;border-radius:5px;overflow:hidden;background:#0d1a2a;border:1px solid rgba(255,255,255,.08)}
+.work-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .38s cubic-bezier(.22,1,.36,1)}
+.work-card:hover .work-thumb img{transform:scale(1.08)}
+.work-info{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.work-tag{font:bold 10px monospace;letter-spacing:1.6px;color:#88edff;opacity:.9}
+.work-tag.bili{color:#ff8fb1}
+.work-name{font:700 14px/1.3 Arial,"Microsoft YaHei",sans-serif;color:#f3fbff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-desc{font:12px/1.35 Arial,"Microsoft YaHei",sans-serif;color:#9bb6ce;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-arrow{position:relative;font:bold 16px monospace;color:#88edff;opacity:.7;transition:transform .25s,opacity .25s}
+.work-card:hover .work-arrow{transform:translate(3px,-3px);opacity:1}
+#moreWorks.show .work-card{animation:workSlideIn .45s cubic-bezier(.22,1,.36,1) both}
+#moreWorks.show .work-card:nth-child(2){animation-delay:.07s}
+#moreWorks.show .work-card:nth-child(3){animation-delay:.14s}
+@keyframes workSlideIn{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:translateX(0)}}
+@media (max-width:860px){
+  main{flex-direction:column;align-items:flex-start;justify-content:flex-end;overflow-y:auto}
+  #moreWorks{width:100%;max-width:440px;align-self:flex-start}
+}
 </style>
 <canvas id="world"></canvas><canvas id="fx"></canvas>
-<div id="hud" hidden><small>飞行里程</small><br><strong id="meters"></strong> M<br><small>生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong></div>
-<main id="menu"><section><small><b>///</b> REDSHIFT &nbsp; / &nbsp; 01</small><h1 id="titleText">末日海啸</h1><p id="score" hidden></p><button id="go">开始逃生　 ↗</button></section></main>
+<button id="langBtn" type="button">EN / 中文</button>
+<div id="hud" hidden><small id="hudFlight">飞行里程</small><br><strong id="meters"></strong> M<br><small id="hudSurvival">生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong></div>
+<main id="menu">
+  <section>
+    <small><b>///</b> REDSHIFT &nbsp; / &nbsp; 01</small>
+    <h1 id="titleText">末日海啸</h1>
+    <p id="score" hidden></p>
+    <button id="go">开始逃生　 ↗</button>
+  </section>
+  <aside id="moreWorks" hidden>
+    <div class="works-head"><span class="works-bar"></span><span id="worksTitle">更多正方形劳伦斯的作品</span></div>
+    <div class="works-list">
+      <a class="work-card" href="https://store.steampowered.com/app/3424740/" target="_blank" rel="noopener noreferrer">
+        <div class="work-thumb"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3424740/header.jpg" alt="Firework War" loading="lazy"></div>
+        <div class="work-info"><span class="work-tag">STEAM · FREE</span><span class="work-name" data-work="0-name">烟花大战</span><span class="work-desc" data-work="0-desc">烟花塔防联机 · 免费游玩</span></div>
+        <span class="work-arrow">↗</span>
+      </a>
+      <a class="work-card" href="https://store.steampowered.com/app/2356330/" target="_blank" rel="noopener noreferrer">
+        <div class="work-thumb"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2356330/header.jpg" alt="Candlelight: Lament" loading="lazy"></div>
+        <div class="work-info"><span class="work-tag">STEAM</span><span class="work-name" data-work="1-name">烛光迷局：悲鸣</span><span class="work-desc" data-work="1-desc">黑白手绘克苏鲁解谜</span></div>
+        <span class="work-arrow">↗</span>
+      </a>
+      <a class="work-card" href="https://www.bilibili.com/video/BV1tcBVBCEMr/" target="_blank" rel="noopener noreferrer">
+        <div class="work-thumb"><img src="https://i0.hdslb.com/bfs/archive/ed4cc9c9f8cd1bd7b790f5d18b97797f42184d03.jpg" alt="By the Window" referrerpolicy="no-referrer" loading="lazy"></div>
+        <div class="work-info"><span class="work-tag bili">BILIBILI</span><span class="work-name" data-work="2-name">【互动视频】窗边 | 微恐猎奇</span><span class="work-desc" data-work="2-desc">B站微恐互动视频</span></div>
+        <span class="work-arrow">↗</span>
+      </a>
+    </div>
+  </aside>
+</main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>
