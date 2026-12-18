@@ -679,30 +679,44 @@ function planSigns(byId){
 }
 function drawSigns(){
  for(const m of signMeshes)m.count=0
- function part(m,x,y,z,w,h,d,rz=0,ry=0){
+ let shadowAdded=false
+ function emit(m,x,y,z,w,h,d,rz,ry,asShadow){
+  if(asShadow){
+   if(m===bulbs||fallingFacade.count>=155000)return
+   if(ry)signPart.makeRotationY(ry)
+   else signPart.makeRotationZ(rz)
+   signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
+   fallingFacade.setMatrixAt(fallingFacade.count,signPart.premultiply(signPose))
+   fallingFacade.setColorAt(fallingFacade.count++,fadeInk)
+   shadowAdded=true
+   return
+  }
   if(m.count>=m.instanceMatrix.count)return
   if(ry)signPart.makeRotationY(ry)
   else signPart.makeRotationZ(rz)
   signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
   m.setMatrixAt(m.count++,signPart.premultiply(signPose))
  }
- function framedBox(w,h,depth,face,doubleSided,bd=.85){
-  const bt=depth+bd*.45
-  // Recessed dark backing cabinet
-  part(signDark,0,0,-depth*.5,w+.15,h+.15,depth)
-  // Thick 3D steel surround bezel (top, bottom, left, right)
-  part(signSteel,0,h*.5+bd*.5,-depth*.5+bd*.14,w+bd*2,bd,bt)
-  part(signSteel,0,-h*.5-bd*.5,-depth*.5+bd*.14,w+bd*2,bd,bt)
-  part(signSteel,-w*.5-bd*.5,0,-depth*.5+bd*.14,bd,h,bt)
-  part(signSteel,w*.5+bd*.5,0,-depth*.5+bd*.14,bd,h,bt)
-  // Front poster face recessed slightly inside bezel
-  part(face,0,0,.04,w,h,1)
-  if(doubleSided)part(face,0,0,-depth-.04,w,h,1,0,Math.PI)
- }
  for(const {b,style,sideDir,w,h,y:my,z:mz,face} of signs){
   const a=remnants.get(b.id)
   if(dead.has(b.id)&&!a)continue
-  if(a&&age-a.start>=fadeEnd)continue
+  const t=a?age-a.start:0
+  if(a&&t>=fadeEnd)continue
+  const asShadow=!!a&&t>=solidDelay
+  if(asShadow)fadeInk.setScalar(collapseOpacity(t))
+  const part=(m,x,y,z,pw,ph,pd,rz=0,ry=0)=>emit(m,x,y,z,pw,ph,pd,rz,ry,asShadow)
+  const framedBox=(bw,bh,depth,f,doubleSided,bd=.85)=>{
+   const bt=depth+bd*.45
+   part(signDark,0,0,-depth*.5,bw+.15,bh+.15,depth)
+   part(signSteel,0,bh*.5+bd*.5,-depth*.5+bd*.14,bw+bd*2,bd,bt)
+   part(signSteel,0,-bh*.5-bd*.5,-depth*.5+bd*.14,bw+bd*2,bd,bt)
+   part(signSteel,-bw*.5-bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
+   part(signSteel,bw*.5+bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
+   if(!asShadow){
+    part(f,0,0,.04,bw,bh,1)
+    if(doubleSided)part(f,0,0,-depth-.04,bw,bh,1,0,Math.PI)
+   }
+  }
   if(style==='mini'){
    // Window-sized double-sided street lightbox jutting out between buildings
    const gap=.95,ox=sideDir*(b.w*.5+gap+w*.5)
@@ -781,6 +795,7 @@ function drawSigns(){
   }
  }
  for(const m of signMeshes){m.instanceMatrix.clearUpdateRanges?.();m.instanceMatrix.addUpdateRange?.(0,m.count*16);finish(m)}
+ if(shadowAdded)finish(fallingFacade)
 }
 
 function rebuild(){
@@ -2379,6 +2394,7 @@ function applyLang(){
  if(typeof hudSurvival!=='undefined')hudSurvival.textContent=L.survival
  document.getElementById('hudReach').textContent=L.reach
  if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
+ document.getElementById('worksTitle').textContent=lang==='zh'?'广告展示':'AD SHOWCASE'
  picks.forEach((el,n)=>el.setAttribute('aria-label',L.works[n][0]))
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
@@ -2959,14 +2975,13 @@ function frame(now){
  C.fov=75+speed*41;C.updateProjectionMatrix()
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
  if(mode==='intro'){C.position.set(26,163,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
- drawSigns()
  crawler.render()
  C.updateMatrixWorld()
  if(mode==='play')weapon(time.value)
  sfx?.zip(mode==='play'&&!crawler.captive?(hook?.hit?(boosting()?1.25:1):hook?.38:0):0)
  towLine()
  updateLightning()
- floodVisual();sky.position.copy(C.position);renderRiver()
+ floodVisual();drawSigns();sky.position.copy(C.position);renderRiver()
  target.setSize(W,H);stretch.uniforms.power.value=speed
  const uniforms=stretch.uniforms
  uniforms.px.value.set(1/W,1/H)
