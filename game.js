@@ -623,6 +623,59 @@ function facade({x,z,w,d,h,i,j,id}){
  }
  }
 }
+﻿// Reuse a single texture per campaign and batch the frames and light bars.
+const signFaces=Array.from(document.querySelectorAll('.work-thumb img'),img=>{
+ const map=new T.TextureLoader().load(img.src)
+ map.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy())
+ const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xc3cbd0}),300)
+ m.frustumCulled=false;S.add(m);return m
+})
+const signSteel=batch(new T.MeshLambertMaterial({color:0x374453}),3500)
+const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),900)
+const signMeshes=[...signFaces,signSteel,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
+let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
+function planSigns(byId){
+ signs=[]
+ for(const b of byId.values()){
+  if(!b.j||Math.abs(b.x-p.x)>390)continue
+  const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
+  if(!feature&&(b.h<94||b.w<19||hash(b.i,b.j,411)>.15))continue
+  const roof=feature?!b.i:b.h<113||hash(b.i,b.j,412)<.48
+  const w=feature&&roof?30:Math.min(roof?38:65,b.w*(roof?1.04:.93)),h=w*.49
+  signs.push({b,roof,w,h,face:signFaces[(signOffset+(feature?b.i:Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]})
+ }
+}
+function drawSigns(){
+ for(const m of signMeshes)m.count=0
+ function part(m,x,y,z,w,h,d,angle=0){
+  if(m.count>=m.instanceMatrix.count)return
+  signPart.makeRotationZ(angle).scale(tmpV.set(w,h,d)).setPosition(x,y,z)
+  m.setMatrixAt(m.count++,signPart.premultiply(signPose))
+ }
+ for(const {b,roof,w,h,face} of signs){
+  const a=remnants.get(b.id)
+  if(a&&age-a.start>=solidDelay)continue
+  const y=roof?b.h+4+h/2:b.h-h/2-1,z=b.d/2+(roof?-1:3)
+  const offset=(!b.i&&b.j===-2)?-18:0
+  signPose.makeTranslation(offset,y-b.h/2,z)
+  if(a)signPose.premultiply(a.parts[0].matrix)
+  else signPose.setPosition(b.x+offset,y,b.z+z)
+  part(signSteel,0,0,-.37,w+.65,h+.65,.68)
+  part(face,0,0,.01,w,h,1)
+  for(const side of [-1,1]){
+   const x=offset?18+side*7:side*Math.min(w*.34,b.w*.4)
+   if(roof){
+    part(signSteel,x,-h/2-2,0,.55,4.6,.7)
+    part(signSteel,(x-offset)*.5,-h/2-2,0,.28,Math.hypot(x+offset,4),.36,-Math.atan((x+offset)/4))
+    if(offset)part(signSteel,5,-h/2,0,41,.5,.65)
+   }else part(signSteel,x,0,-1.85,.6,h,3.5)
+   part(signSteel,x,h/2+.46,.58,.32,.38,1.9)
+   part(bulbs,x,h/2+.24,1.44,2.6,.23,.45)
+  }
+ }
+ for(const m of signMeshes){m.instanceMatrix.clearUpdateRanges?.();m.instanceMatrix.addUpdateRange?.(0,m.count*16);finish(m)}
+}
+
 function rebuild(){
  ribs.count=0;balconies.clear();facadeRanges.clear();towerRanges.clear();trimRanges.clear()
  towers.count=trim.count=0
@@ -631,6 +684,7 @@ function rebuild(){
   if(blk.h<=0||blk.z-blk.d/2>front+195||dead.has(blk.id))continue
   byId.set(blk.id,blk)
  }
+ planSigns(byId)
  for(let {x,z,w,h,d,type,cbd,i,j,id} of byId.values()){
  let first=ribs.count
  facade({x,z,w,d,h,i,j,id})
@@ -1648,6 +1702,7 @@ function makeCrawler(){
 let tentacleGap=Infinity
 const crawler=makeCrawler()
 function reset(){
+ signOffset=(signOffset+1)%signFaces.length
  strikeFrames=0;strikeLight.value=0
  playingThunder?.stop();nextBolt=4+Math.random()*5;boltAt=-10;thunderAt=Infinity;stormDistance=1
  jumpsLeft=2
@@ -2167,7 +2222,7 @@ const I18N={
   swallowed:'被吞噬',
   crushed:'被碾碎',
   score:(m,t)=>'飞行里程 '+m+' 米　/　生存 '+t,
-  worksTitle:'更多正方形劳伦斯的作品',
+  worksTitle:'广告展示',
   works:[
    ['烟花大战','烟花塔防联机 · 免费游玩'],
    ['烛光迷局：悲鸣','黑白手绘克苏鲁解谜'],
@@ -2189,7 +2244,7 @@ const I18N={
   swallowed:'SWALLOWED',
   crushed:'CRUSHED',
   score:(m,t)=>'FLIGHT '+m+' M　/　SURVIVED '+t,
-  worksTitle:"Explore more Lawsquare's Game",
+  worksTitle:"AD SHOWCASE",
   works:[
    ['Firework War','Free on Steam · Firework Tower Defense'],
    ['Candlelight: Lament','Steam · Lovecraftian Hand-Drawn Mystery'],
@@ -2201,6 +2256,30 @@ const I18N={
 const urlLang=new URLSearchParams(location.search).get('lang')
 let lang=urlLang==='en'||urlLang==='zh'?urlLang:(localStorage.getItem('stormrun_lang')||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'))
 let lostReason='washed'
+const cards=Array.from(document.querySelectorAll('.work-card'))
+let slide=Math.floor(Math.random()*cards.length)-1,rotation
+const picks=cards.map((card,i)=>{
+ const el=document.createElement('button')
+ el.append(card.querySelector('img').cloneNode())
+ el.onclick=()=>showSlide(i)
+ thumbs.append(el)
+ return el
+})
+function showSlide(i){
+ clearTimeout(rotation)
+ slide=i%cards.length
+ cards.forEach((card,n)=>{
+  card.classList.toggle('active',slide===n)
+  card.inert=slide!==n
+  picks[n].setAttribute('aria-pressed',String(slide===n))
+ })
+ adCount.textContent=String(slide+1).padStart(2,'0')+' / '+String(cards.length).padStart(2,'0')
+ rotation=setTimeout(function cycle(){
+  if(menu.hidden)return
+  if(document.hidden||moreWorks.matches(':hover')||document.activeElement===cards[slide])rotation=setTimeout(cycle,900)
+  else showSlide(slide+1)
+ },4500)
+}
 function applyLang(){
  const L=I18N[lang]
  document.documentElement.lang=lang==='en'?'en':'zh-CN'
@@ -2209,6 +2288,9 @@ function applyLang(){
  if(typeof hudSurvival!=='undefined')hudSurvival.textContent=L.survival
  document.getElementById('hudReach').textContent=L.reach
  if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
+ picks.forEach((el,n)=>el.setAttribute('aria-label',L.works[n][0]))
+ pitchBox.firstElementChild.textContent=lang==='zh'?'在这里投放广告 ＋':'Advertise here ＋'
+ pitchBox.lastElementChild.textContent=lang==='zh'?'可选楼体巨幅海报、楼顶广告牌和暂停及结算页轮播。当前为示例展示，暂未开放预订。':'Wall posters, rooftop billboards and menu slides. Sample placements only. Booking opens later.'
  if(typeof worksTitle!=='undefined')worksTitle.textContent=L.worksTitle
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
@@ -2242,7 +2324,7 @@ function panel(m,reason='washed'){
  if(typeof moreWorks!=='undefined'){
   moreWorks.hidden=m!=='lost'&&m!=='pause'
   moreWorks.classList.remove('show')
-  if(m==='lost'||m==='pause'){void moreWorks.offsetWidth;moreWorks.classList.add('show')}
+  if(m==='lost'||m==='pause'){pitchBox.open=false;showSlide(slide+1)}
  }
  if(document.pointerLockElement)document.exitPointerLock()
  score.hidden=false
@@ -2254,7 +2336,7 @@ go.onclick=()=>{
  if(mode!=='pause')reset()
  mode='play';menu.hidden=true;hud.hidden=false
  if(typeof langBtn!=='undefined')langBtn.hidden=true
- if(typeof moreWorks!=='undefined'){moreWorks.hidden=true;moreWorks.classList.remove('show')}
+ if(typeof moreWorks!=='undefined'){moreWorks.hidden=true;clearTimeout(rotation)}
  world.requestPointerLock()
 }
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&mode==='play')panel('pause')}
@@ -2785,6 +2867,7 @@ function frame(now){
  C.fov=75+speed*41;C.updateProjectionMatrix()
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
  if(mode==='intro'){C.position.set(26,163,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
+ drawSigns()
  crawler.render()
  C.updateMatrixWorld()
  if(mode==='play')weapon(time.value)
