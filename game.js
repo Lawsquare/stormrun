@@ -651,6 +651,14 @@ function planSigns(byId){
  for(const [id,a] of remnants)if(!pool.has(id)&&age-a.start<fadeEnd)pool.set(id,a.b)
  for(const b of pool.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
+  // 4. Colossal landmark gantry billboard tower (~8x scale: 112-156m wide x 54-75m tall!)
+  if(b.j<=-3&&b.type!=='mega'&&b.type!=='monolith'&&b.h>deckY+8&&hash(b.i,b.j,430)<.018){
+   const cw=112+hash(b.i,b.j,431)*44,ch=cw*.48
+   const cy=Math.max(b.h+ch*.5+14,deckY+ch*.5+42)
+   const face=campaignFace(hash(b.i,b.j,432),true)||signFaces[(signOffset+Math.floor(hash(b.i,b.j,432)*signFaces.length))%signFaces.length]
+   signs.push({b,style:'colossal',sideDir:1,w:cw,h:ch,y:cy,z:0,face})
+   continue
+  }
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
   if(feature||(b.h>=93&&b.w>=15&&hash(b.i,b.j,411)<=.20)){
    const roll=hash(b.i,b.j,412)
@@ -727,7 +735,46 @@ function drawSigns(){
     if(doubleSided)part(f,0,0,-depth-.04,bw,bh,1,0,Math.PI)
    }
   }
-  if(style==='mini'){
+  if(style==='colossal'){
+   // 4. Colossal standalone skyscraper-scale gantry billboard (112-156m wide, twin grounded steel truss towers!)
+   signPose.makeTranslation(0,my-b.h*.5,0)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x,my,b.z)
+   framedBox(w,h,4.6,face,true,2.4)
+   // Massive horizontal catwalk deck along bottom + 5 heavy vertical stiffening ribs on rear
+   part(signSteel,0,-h*.5-2.8,1.2,w+6,1.1,4.6)
+   for(const rx of [-.36,-.18,0,.18,.36])part(signDark,rx*w,0,-2.3,1.8,h+1.6,5.6)
+   // 5 giant overhead floodlight truss arms & bright wide light bars on both front & back
+   for(const rx of [-.38,-.19,0,.19,.38]){
+    const lx=rx*w
+    part(signSteel,lx,h*.5+2.6,3.2,.95,.95,7.2)
+    part(bulbs,lx,h*.5+1.8,6.2,11,.65,1.1)
+    part(signSteel,lx,h*.5+2.6,-7.8,.95,.95,7.2)
+    part(bulbs,lx,h*.5+1.8,-10.8,11,.65,1.1)
+   }
+   // Twin grounded heavy steel lattice leg towers reaching all the way down to street/seabed!
+   const botY=-h*.5,groundOff=(deckY-12)-my,legH=Math.max(24,botY-groundOff),legCy=botY-legH*.5
+   const legX=w*.38
+   for(const s of [-1,1]){
+    const lx=s*legX
+    // Front & rear twin massive steel columns per leg tower
+    part(signDark,lx,legCy,-1.0,3.6,legH,3.6)
+    part(signDark,lx,legCy,-6.4,3.6,legH,3.6)
+    // Heavy base plinths at street level
+    part(signDark,lx,groundOff+4,-3.7,8.5,8,11)
+    // Horizontal cross-ties & diagonal bracing along leg height
+    const bays=Math.max(2,Math.min(5,Math.round(legH/28))),bayH=legH/bays
+    for(let k=0;k<bays;k++){
+     const by=botY-(k+.5)*bayH
+     part(signSteel,lx,by,-3.7,2.4,1.2,6.2)
+     part(signSteel,lx-s*2.2,by,-3.7,1.4,bayH,1.4)
+    }
+   }
+   // Heavy diagonal knee braces from the twin legs supporting the giant billboard underside
+   const braceLen=Math.hypot(legX*.42,18),braceAng=Math.atan2(legX*.42,18)
+   part(signSteel,-legX*.79,botY-9,-2.3,2.2,braceLen,2.2,-braceAng)
+   part(signSteel,legX*.79,botY-9,-2.3,2.2,braceLen,2.2,braceAng)
+  }else if(style==='mini'){
    // Window-sized double-sided street lightbox jutting clearly out between buildings
    const gap=1.8,ox=sideDir*(b.w*.5+gap+w*.5)
    signPose.makeTranslation(ox,my-b.h*.5,mz)
