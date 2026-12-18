@@ -738,6 +738,20 @@ function makeCrawler(){
  const orb=pool(new T.SphereGeometry(1,24,14),50)
  const lamp=pool(new T.CylinderGeometry(1,1,1,16),600,glow)
  const lens=pool(new T.SphereGeometry(1,16,10),50,glow)
+ const iris=pool(new T.SphereGeometry(1,64,36),1,new T.ShaderMaterial({
+  vertexShader:`varying vec2 disk;
+   void main(){disk=position.xz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 disk;
+   void main(){
+    float r=length(disk),a=atan(disk.y,disk.x);
+    float threads=.48+.22*sin(a*91.+r*7.)+.18*sin(a*147.-r*4.)+.12*sin(a*43.);
+    float rim=1.-smoothstep(.76,1.,r);
+    float heat=exp(-4.*length(disk*vec2(1.6,.78)));
+    vec3 ember=vec3(.82,.067,.014)*(.38+.9*threads)*rim;
+    ember+=vec3(1.,.37,.069)*(heat*2.3+.34*exp(-abs(r-.84)*68.));
+    gl_FragColor=vec4(ember+vec3(.042,.004,.002),1.);
+   }`
+ }))
  const talon=pool(new T.CylinderGeometry(.09,1,1,6),32)
  const mat=new T.Matrix4(),color=new T.Color(),q=new T.Quaternion(),spin=new T.Quaternion()
  const loc=V(),scale=V(),basis=new T.Matrix4(),axis=V(),right=V(),side=V()
@@ -756,10 +770,57 @@ function makeCrawler(){
   m.setMatrixAt(m.count,mat);m.setColorAt(m.count++,color.setHex(c))
  }
  let lastZ,slowTime
+ let snare,captive,grabAt
+ const urgency=t=>.5+.5*Math.cos((t-10)*tau/16)
+ const bodyAt=()=>root.clone().add(V(13*Math.sin(clock*1.9),13*Math.cos(clock*3.8),0))
+ const eyeAt=()=>bodyAt().add(V(0,6,-125))
+ function grabSound(descend){
+  if(!sound||mode!=='play')return
+  let t=sound.currentTime,osc=sound.createOscillator(),v=sound.createGain()
+  osc.type='triangle';osc.frequency.setValueAtTime(descend?185:52,t)
+  osc.frequency.exponentialRampToValueAtTime(descend?26:440,t+.68)
+  v.gain.setValueAtTime(.001,t);v.gain.exponentialRampToValueAtTime(.23,t+.18)
+  v.gain.exponentialRampToValueAtTime(.001,t+.83)
+  osc.connect(v).connect(sound.destination);osc.start(t);osc.stop(t+.84)
+ }
+ function gripPoint(){
+  let rest=bodyAt().add(V(32*Math.sin(clock*1.4),-69+24*Math.sin(clock*2),-196))
+  if(!snare)return rest
+  let u=age-snare.start
+  rest.z+=48*ease(u/.6)
+  return rest.lerp(snare.target,ease((u-.58)/.54)*(1-ease((u-1.21)/.86)))
+ }
+ function animateCapture(dt){
+  captive.time+=dt
+  if(captive.time>=2.85){
+   panel('lost');titleText.textContent='被吞噬'
+  }
+ }
+ function directCamera(){
+  let t=captive.time,eye=eyeAt(),u=ease((t-.34)/2.36)
+  let lift=ease(t/.7)*(1-ease((t-1.1)/1.48))
+  C.position.copy(captive.start).lerp(eye,u)
+  C.position.y+=lift*104
+  C.position.x+=Math.sin(u*Math.PI)*37
+  C.position.z-=4*ease(t/.52)*(1-ease((t-2.52)/.25))
+  C.lookAt(eye.clone().add(V(0,0,6)))
+  C.rotateZ(.16*Math.sin(t*5)*lift)
+  C.quaternion.slerp(captive.rotation,1-ease(t/.53))
+  C.fov=75+13*lift-26*ease((t-1.85)/.85);C.updateProjectionMatrix()
+ }
+ function captureFX(){
+  let u=captive.time
+  let vignette=g.createRadialGradient(W/2,H/2,H*.15,W/2,H/2,W*.61)
+  vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(11,0,0,.85)')
+  g.fillStyle=vignette;g.fillRect(0,0,W,H)
+  g.fillStyle='rgba(207,38,4,'+ease((u-2.27)/.36)+')';g.fillRect(0,0,W,H)
+  g.fillStyle='rgba(4,0,0,'+ease((u-2.57)/.25)+')';g.fillRect(0,0,W,H)
+ }
  const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
  const point=(i,z,x)=>V(x+(i%2?1:-1)*[158,273,213][i>>1],deckY,z+[162,333,535][i>>1])
  function resetHunt(){
+  snare=captive=null;grabAt=9+Math.random()*2
   next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
   lastZ=p.z;slowTime=0;root.set(0,260,p.z+450+openingGap(0));legs.length=0
   for(let i=0;i<6;i++){
@@ -793,22 +854,54 @@ function makeCrawler(){
    crumble(b,V(b.x-hit.x+.1,0,b.z-hit.z).normalize(),p.distanceTo(hit))
   }
   if(dirty)rebuild()
-  if(Math.hypot(p.x-hit.x,p.z-hit.z)<39.6&&p.y>=hit.y-8&&p.y<hit.y+140){
-   panel('lost');titleText.textContent='被碾碎'
+ }
+ function contact(){
+  for(let i=0;i<legs.length;i++){
+   const f=legs[i].foot,h=p.y-f.y,r=Math.hypot(p.x-f.x,p.z-f.z)
+   if(h< -1.5||h>75||r>44)continue
+   // Five tapered claws surround a hollow space below the solid foot.
+   if(h<39){
+    let touches=false
+    for(let j=0;j<5;j++){
+     let a=j*tau/5
+     if(Math.hypot(p.x-f.x-32*Math.sin(a),p.z-f.z-32*Math.cos(a))<2+Math.min(11,(h+2)*.2))touches=true
+    }
+    if(!touches&&!(attack?.i===i&&h>=-1.5&&h<=2))continue
+   }
+   if(attack?.i===i&&!attack.hit&&age-attack.start>2.85)impact(attack)
+   panel('lost');titleText.textContent='被碾碎';return
   }
  }
  function tick(dt){
   clock=age
-  const pace=1-Math.exp(-dt*1.3)
+  const rush=urgency(age),pressure=ease((age-3)/5)*(rush-.5)
+  const pace=1-Math.exp(-dt*(.66+1.52*rush))
   root.x+=(p.x-root.x)*pace
   // Accumulate a closing gap only when forward progress falls below 6 m/s.
   const advance=Math.max(0,lastZ-p.z)
   lastZ=p.z
   slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/6))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+450+openingGap(age)-177*closing-root.z)*pace
+  root.z+=(p.z+450+openingGap(age)-177*closing-160*pressure-root.z)*pace
   root.y+=(Math.max(236,p.y+72)-root.y)*pace
-  if(age>=next&&slowTime>=5.5)lock()
+  if(!snare&&!attack&&age>=grabAt&&rush>.53){
+   snare={start:age,target:p.clone(),checked:false}
+   grabAt=age+16+Math.random()*1.6-.8
+   grabSound(false)
+  }
+  if(snare){
+   const t=age-snare.start
+   if(t>=1.12&&!snare.checked){
+    snare.checked=true
+    if(p.distanceTo(snare.target)<14){
+     captive={time:0,start:p.clone(),rotation:C.quaternion.clone()}
+     hook=null;vel.setScalar(0);keys={};speed=0
+     thump(.7,.81);grabSound(true);return
+    }
+   }
+   if(t>2.07)snare=null
+  }
+  if(!snare&&!attack&&age>=next&&slowTime>=5.5&&rush>.36)lock()
   for(let i=0;i<6;i++){
    let l=legs[i]
    if(attack?.i===i){
@@ -820,19 +913,22 @@ function makeCrawler(){
     continue
    }
    if(age>=l.due){
-    l.start=age;l.due=age+3.3;l.from.copy(l.foot)
-    l.goal.copy(point(i,p.z+openingGap(age+1.38)-136*closing+22*Math.sin(age+i),p.x))
+    l.start=age;l.due=age+4.45-2.05*rush;l.from.copy(l.foot)
+    l.duration=1.74-.69*rush
+    l.goal.copy(point(i,p.z+openingGap(age+l.duration)-136*closing+22*Math.sin(age+i)-102*pressure,p.x))
     l.goal.x+=38*Math.cos(age*1.5+i)-(i<2?(i%2?1:-1)*66*closing:0)
    }
-   let u=clamp((age-l.start)/1.38)
+   const duration=l.duration||1.38
+   let u=clamp((age-l.start)/duration)
    l.foot.copy(l.from).lerp(l.goal,ease(u))
    l.foot.y+=Math.sin(Math.PI*u)*(129+26*Math.cos(i))
-   if(u===1&&age-l.start<1.38+dt){
+   if(u===1&&age-l.start<duration+dt){
     thump(.13,.89)
     const y=waterHeight(l.foot)
     if(y>deckY)for(let k=0;k<7;k++)burst(l.foot.x+40*Math.cos(k*tau/7),y,l.foot.z+40*Math.sin(k*tau/7),20)
    }
   }
+  contact()
  }
  function limb(i,body){
   const s=i%2?1:-1,row=i>>1,foot=legs[i].foot
@@ -865,11 +961,48 @@ function makeCrawler(){
    piece(talon,iron,Math.sin(a)*32,31,Math.cos(a)*32,12,56,12,a)
   }
  }
+ function graspArm(body){
+  // The palm approaches from below so the carried player faces the eye.
+  const target=captive?C.position.clone():gripPoint()
+  let start=body.clone().add(V(0,-50,-42)),end=target.clone().add(V(0,-19,0))
+  let mid=start.clone().lerp(end,.5)
+  mid.y=Math.min(start.y,end.y)-44
+  mid.x+=24*Math.sin(clock*2.6)
+  const curve=new T.CatmullRomCurve3([start,start.clone().add(V(0,-42,-26)),mid,end.clone().add(V(0,-36,0)),end])
+  let n=Math.min(100,Math.ceil(curve.getLength()/10)),pts=curve.getSpacedPoints(n)
+  let ref=V(1,0,0)
+  for(let j=0;j<n;j++){
+   const d=pts[j+1].clone().sub(pts[j]),h=d.length(),r=18-10*j/n
+   base=pts[j].clone().lerp(pts[j+1],.5);orient(d,ref);ref.copy(right)
+   piece(tube,dark,0,0,0,r*.83,h+6,r*.83)
+   piece(guard,iron,0,0,0,r,h*.86,r)
+   piece(j%4===0?lamp:tube,j%4===0?red:rust,0,-h*.4,0,r,1.2,r)
+  }
+  base=end;q.identity()
+  piece(tube,iron,0,0,0,15,9,15)
+  piece(lamp,red,0,5,0,14,2,14)
+  let open=captive?1-ease(captive.time/.33):snare?1:.32
+  const eye=eyeAt()
+  const angle=Math.atan2(eye.x-target.x,eye.z-target.z)+Math.PI/5
+  for(let k=0;k<5;k++){
+   let a=k*tau/5+angle,x=Math.sin(a),z=Math.cos(a)
+   const joint=end.clone().add(V(x*(11+9*open),16,z*(11+9*open)))
+   const tip=target.clone().add(V(x*(7+18*open),5,z*(7+18*open)))
+   let heel=end.clone().add(V(x*10,0,z*10))
+   base=heel.clone().lerp(joint,.5);orient(joint.clone().sub(heel),V(z,0,-x))
+   piece(plate,lip,0,0,0,5,heel.distanceTo(joint)+2,5)
+   base=joint;piece(orb,rust,0,0,0,3,3,3)
+   base=joint.clone().lerp(tip,.5);orient(tip.clone().sub(joint),V(z,0,-x))
+   piece(talon,iron,0,0,0,3,joint.distanceTo(tip),3)
+  }
+ }
  function render(){
   if(mode==='intro')clock=time.value
   for(let m of pools)m.count=0
-  const body=root.clone().add(V(13*Math.sin(clock*1.9),13*Math.cos(clock*3.8),0))
+  const body=bodyAt()
+  if(captive)directCamera()
   for(let i=0;i<6;i++)limb(i,body)
+  graspArm(body)
   base=body;orient(V(0,0,-1),V(1,0,0))
   piece(orb,dark,0,0,0,122,109,95)
   for(let s of [-1,1]){
@@ -884,13 +1017,13 @@ function makeCrawler(){
    piece(plate,lip,34*Math.sin(a),113,6+34*Math.cos(a),6,6,5,a)
    piece(lamp,red,27*Math.sin(a),118,6+27*Math.cos(a),1.6,2,1.6)
   }
-  piece(lens,red,0,117,6,22,8,22)
+  piece(iris,red,0,117,6,22,8,22)
   piece(lens,0xffdb93,0,125,6,6,2,14)
   for(let m of pools)finish(m)
   let force=.021*Math.exp(-9*(age-shake))
   C.rotation.x+=force*Math.sin(82*(age-shake))
  }
- return {reset:resetHunt,tick,render,get frontFeet(){return legs.slice(0,2).map(l=>l.foot.z)},get attack(){return attack},set next(t){next=t}}
+ return {reset:resetHunt,tick,render,contact,animateCapture,captureFX,get captive(){return captive},get snare(){return snare},get feet(){return legs.map(l=>l.foot.clone())},get frontFeet(){return legs.slice(0,2).map(l=>l.foot.z)},get attack(){return attack},set next(t){next=t},set grabAt(t){grabAt=t}}
 }
 const crawler=makeCrawler()
 function reset(){
@@ -1212,7 +1345,7 @@ function checkFlood(){
 }
 reset()
 function fire(){
- if(mode!=='play')return
+ if(mode!=='play'||crawler.captive)return
  if(hook?.hit)releaseGrip()
  fired=performance.now()/1000
  hook={pos:p.clone(),dir:C.getWorldDirection(V()),hit:false}
@@ -1239,9 +1372,10 @@ function shoot(dt){
 }
 function step(dt){
  if(mode!=='play')return
+ if(crawler.captive){crawler.animateCapture(dt);return}
  age+=dt;storm(dt)
  crawler.tick(dt)
- if(mode!=='play')return
+ if(mode!=='play'||crawler.captive)return
  if(hook&&!hook.hit)shoot(dt)
  if(hook&&(dead.has(hook.id)||(hook.tile&&!intact(hook.tile))))releaseGrip()
  checkFlood()
@@ -1314,6 +1448,8 @@ function step(dt){
  const supported=supportedAt(p)
  if(supported&&vel.y<=0)jumpsLeft=2
  if(p.y!==old.y||!supported)flight+=old.distanceTo(p)
+ crawler.contact()
+ if(mode!=='play')return
  checkFlood()
  city()
 }
@@ -1335,7 +1471,7 @@ document.onpointerlockchange=()=>{if(!document.pointerLockElement&&mode==='play'
 onblur=()=>{if(mode==='play')panel('pause')}
 function boosting(){return mode==='play'&&(keys.ShiftLeft||keys.ShiftRight)}
 function jump(){
- if(jumpsLeft<=0)return
+ if(crawler.captive||jumpsLeft<=0)return
  jumpsLeft--
  if(hook?.hit)releaseGrip()
  hover=0
@@ -1350,7 +1486,7 @@ onkeydown=e=>{
  if(e.code==='Escape'&&mode==='play')panel('pause')
 }
 onkeyup=e=>keys[e.code]=false
-onmousemove=e=>{if(mode==='play'){yaw-=e.movementX*.002;pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.55,1.55)}}
+onmousemove=e=>{if(mode==='play'&&!crawler.captive){yaw-=e.movementX*.002;pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.55,1.55)}}
 onmousedown=e=>{if(e.button===0)fire()}
 
 function screen(v){
@@ -1373,6 +1509,7 @@ const rainLayers=[
 })
 function draw(t){
  g.clearRect(0,0,W,H)
+ if(crawler.captive){crawler.captureFX();return}
  let v=g.createRadialGradient(W/2,H/2,H*.22,W/2,H/2,W*.65)
  v.addColorStop(0,'transparent');v.addColorStop(1,'#010407b5');g.fillStyle=v;g.fillRect(0,0,W,H)
  const gust=.25+.08*Math.sin(t*.73)+.03*Math.sin(t*2.1)
@@ -1855,8 +1992,8 @@ function frame(now){
  R.copyFramebufferToTexture(originPx,backdrop.value)
  C.layers.set(1);R.autoClear=false;R.render(S,C);R.autoClear=true;C.layers.set(0)
  }
- uniforms.armed.value=mode==='play'?1:0
- if(mode==='play'){
+ uniforms.armed.value=mode==='play'&&!crawler.captive?1:0
+ if(uniforms.armed.value){
  rigTarget.setSize(W,H);R.setRenderTarget(rigTarget)
  R.setClearAlpha(0);R.clear();R.render(rigScene,eyeCam);R.setClearAlpha(1)
  }
