@@ -24,6 +24,12 @@ const $=s=>document.getElementById(s),root=$('main'),out=$('result'),msg=$('msg'
 const plans=zh?['一天体验','普通','高级','黄金']:['Day pass','Standard','Plus','Gold']
 const labels={pending:t('等待人工开单或核款','Awaiting invoice or payment verification'),paid:t('已核款，待审核','Paid · In review'),live:t('展示中','Live'),rejected:t('未通过','Rejected'),stopped:t('已下架','Removed'),refunded:t('已记录退款','Refund recorded'),expired:t('已到期','Expired')}
 let key=''
+let online=false,queueTimer,known=''
+Object.assign(labels,{checkout:t('等待付款','Ready to pay'),creating:t('正在准备支付，请勿重复提交','Preparing checkout. Do not resubmit.'),unpaid:t('等待付款或支付平台确认','Waiting for payment confirmation'),refunding:t('已拒绝，退款处理中','Declined · Refund processing'),refund_check:t('退款状态待核查，请勿重复付款','Refund needs verification')})
+async function pay(id,token){
+ const {url}=await api('checkout',{id,token})
+ location.assign(url)
+}
 async function api(action,data={}){
  const res=await fetch('/api/ads',{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:key}:{})},body:JSON.stringify({action,...data})})
  if(!res.ok)throw Error(res.status+' '+(res.status===429?t('今日提交已达上限','Submission limit reached'):t('操作失败，请检查资料、订单状态或权限','Check your details or order status')))
@@ -40,9 +46,22 @@ function summary(o){
  return box
 }
 async function admin(){
+ clearInterval(queueTimer)
  const rows=await api('list');out.replaceChildren();msg.textContent='订单数量 '+rows.length
+ known=rows.filter(o=>o.state==='paid').map(o=>o.id).join(',')
+ document.title='('+rows.filter(o=>o.state==='paid').length+') 待审核 | Stormrun'
+ queueTimer=setInterval(async()=>{
+  try{
+   const ids=(await api('queue')).map(o=>o.id)
+   if(ids.join(',')===known)return
+   if(ids.some(id=>!known.split(',').includes(id))&&window.Notification?.permission==='granted')new Notification('Stormrun · 新广告待审核')
+   await admin()
+  }catch{}
+ },10000)
+ rows.sort((a,b)=>Number(b.state==='paid')-Number(a.state==='paid'))
  for(const o of rows){
   const box=summary(o)
+  if(o.state==='paid')api('preview',{id:o.id}).then(data=>{if(data.image)add(box,'img','').src='data:image/jpeg;base64,'+data.image}).catch(()=>{})
   if(o.tier>=2)add(box,'p','菜单主图展示 '+(o.views||0)+'　点击 '+(o.clicks||0))
   add(box,'p',[plans[o.tier],new Date(o.created).toLocaleString(),o.email,o.description,o.url,o.receipt].filter(Boolean).join('\n'))
   const run=async(action,extra)=>{await api(action,{id:o.id,...extra});await admin()}
@@ -54,21 +73,29 @@ async function admin(){
    btn(box,'确认到账',()=>{const ref=prompt('请在 PayPal 核实买家、订单及付款总额 USD '+(o.cents/100).toFixed(2)+' 已到账，再输入唯一交易号');if(ref)return run('pay',{ref:ref.trim().toUpperCase()})})
   }
   if(o.state==='paid')btn(box,'审核上线',()=>{if(box.querySelector('img')?.naturalWidth!==920)throw Error('请先查看图片');if(confirm('已核实素材、网址及展示授权，立即上线？'))return run('approve')})
-  if(['pending','paid','live'].includes(o.state))btn(box,o.state==='live'?'下架':'拒绝',()=>{const note=prompt('填写原因，买家可见。已收款订单需另行处理退款。');if(note)return run(o.state==='live'?'stop':'reject',{note})})
+  if(o.state==='paid'&&o.receipt?.startsWith('wc:'))btn(box,'拒绝并原路退款',()=>confirm('拒绝此广告并申请全额退款 USD '+(o.cents/100).toFixed(2)+'？')&&run('reject',{note:'未通过广告审核 / Ad declined'}))
+  else if(['pending','paid','live'].includes(o.state))btn(box,o.state==='live'?'下架':'拒绝',()=>{const note=prompt('填写原因，买家可见。已收款订单需另行处理退款。');if(note)return run(o.state==='live'?'stop':'reject',{note})})
   if(o.state==='live'&&o.expires>Date.now())btn(box,'延长一天',()=>confirm('延长24小时？')&&run('extend'))
-  if(o.paid&&['stopped','rejected'].includes(o.state))btn(box,'记录已退款',()=>confirm('确认已在 PayPal 退款？此按钮只做记录。')&&run('refund'))
+  if(o.paid&&!o.receipt?.startsWith('wc:')&&['stopped','rejected'].includes(o.state))btn(box,'记录已退款',()=>confirm('确认已在 PayPal 退款？此按钮只做记录。')&&run('refund'))
  }
 }
 if(params.has('admin')){
  $('heading').textContent='投放管理'
  root.innerHTML='<input id="pass" type="password" placeholder="管理员口令">'
  btn(root,'登录 / 刷新',async()=>{key=$('pass').value.trim()||key;$('pass').value='';await admin()})
+ if(window.Notification)btn(root,'开启待审核桌面通知',async()=>{msg.textContent=await Notification.requestPermission()==='granted'?'请保持此后台页面打开':'浏览器未允许通知'})
 }else if(location.hash.length>1){
  $('heading').textContent=t('我的订单','Your order')
  const [id,token]=location.hash.slice(1).split('.')
- add(root,'p',t('请保存此私密查询链接。PayPal 账单由人工发往你的邮箱，请核对订单和金额后付款。','Save this private link. We send a PayPal invoice manually by email. Verify your order and amount before paying.'))
+ add(root,'p',t('请保存此私密查询链接，付款后可在这里查看审核进度。','Save this private link to check review status after payment.'))
  const a=add(root,'a',location.href);a.href=location.href
- btn(root,t('刷新状态','Refresh'),async()=>{const o=await api('status',{id,token});out.replaceChildren();summary(o)})
+ btn(root,t('刷新状态','Refresh'),async()=>{const o=await api('status',{id,token});out.replaceChildren();const box=summary(o)
+  if(['checkout','unpaid'].includes(o.state))btn(box,t('前往付款','Pay now'),()=>pay(id,token))
+  if(o.state==='checkout'&&sessionStorage.getItem('payOnce')===id){
+   sessionStorage.removeItem('payOnce');await pay(id,token)
+  }
+ })
+ window.addEventListener('pageshow',e=>{if(e.persisted)root.querySelector('button').click()})
  root.querySelector('button').click()
 }else{
  $('heading').textContent=t('让城市展示你的作品','Put your art in the city')
@@ -120,6 +147,22 @@ if(params.has('admin')){
  add(f,'p',t('提交时不会扣款。一次性付款，不自动续费。','No charge on submission. One-time payment, no auto-renewal.'))
  f.onsubmit=async e=>{e.preventDefault();if(!image){msg.textContent=t('请等待图片预览','Wait for image preview');return}
  send.disabled=true
- try{const o=await api('submit',{tier:+f.elements.tier.value,name:title.value.trim(),description:desc.value,email:email.value,url:url.disabled?'':url.value,image,rights:true});location.hash=o.id+'.'+o.token;location.reload()}catch(err){msg.textContent=err.message;send.disabled=false}}
+ try{const o=await api('submit',{online,tier:+f.elements.tier.value,name:title.value.trim(),description:desc.value,email:email.value,url:url.disabled?'':url.value,image,rights:true});location.hash=o.id+'.'+o.token;if(online)sessionStorage.setItem('payOnce',o.id);location.reload()}catch(err){msg.textContent=err.message;send.disabled=false}}
+ if(location.protocol==='https:'){
+  send.disabled=true
+  fetch('/api/ads?checkout').then(r=>r.json()).then(data=>{
+   online=data.online===true
+   if(online){
+    root.querySelector('.steps').textContent=t('提交素材 → 在线付款 → 审核通过后上线','Upload → Pay online → Review → Go live')
+    f.querySelectorAll('h2')[2].textContent=t('03　在线付款','03　Checkout')
+    email.parentElement.firstChild.textContent=t('订单联系邮箱','Contact email')
+    email.parentElement.nextElementSibling.textContent=t('提交后转到商店完成 PayPal 付款。','Continue to our store to pay with PayPal.')
+    f.querySelector('.steps').textContent=t('付款方式以结账页为准。','Available payment methods are shown at checkout.')
+    f.querySelector('.steps').nextElementSibling.textContent=t('审核通过后开始计时，未通过将自动申请原路退款。','Time starts at approval. Declined ads trigger a refund request.')
+    send.textContent=t('提交并付款','Continue to payment')
+   }
+   send.disabled=false
+  }).catch(()=>{msg.textContent=t('无法连接支付服务，请刷新','Checkout unavailable. Refresh to retry.')})
+ }
 }
 </script></html>
