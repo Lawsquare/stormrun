@@ -759,7 +759,7 @@ function registerSign(s){
 }
 function maybeSpawnHookAd(b,hitPos){
  if(!b||b.type==='empty'||b.type==='cathedral'||b.h<deckY+10||grappleSigns.has(b.id))return
- if(Math.random()>=.72)return
+ if(Math.random()>=.35)return
  // Avoid stacking if another billboard is already right next to the anchor point
  for(const s of signs){
   if(s.b.id===b.id&&s.box&&s.box.distanceToPoint(hitPos)<18)return
@@ -826,7 +826,7 @@ function planSigns(byId){
    continue
   }
   // 4. Colossal landmark gantry billboard tower (~8x scale: 112-156m wide x 54-75m tall!)
-  if(b.j<=-3&&b.type!=='mega'&&b.type!=='monolith'&&b.h>deckY+8&&hash(b.i,b.j,430)<.018){
+  if(b.j<=-3&&b.type!=='mega'&&b.type!=='monolith'&&b.h>deckY+8&&hash(b.i,b.j,430)<.008){
    const cw=112+hash(b.i,b.j,431)*44,ch=cw*.48
    const cy=Math.max(b.h+ch*.5+14,deckY+ch*.5+42)
    const face=campaignFace(hash(b.i,b.j,432),true,false)||signFaces[(signOffset+Math.floor(hash(b.i,b.j,432)*signFaces.length))%signFaces.length]
@@ -834,7 +834,7 @@ function planSigns(byId){
    continue
   }
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
-  if(feature||(b.h>=93&&b.w>=15&&hash(b.i,b.j,411)<=.20)){
+  if(feature||(b.h>=93&&b.w>=15&&hash(b.i,b.j,411)<=.09)){
    const roll=hash(b.i,b.j,412)
    // 3 medium structural 3D billboard types (1.5x scale): rooftop truss tower, cantilevered street-side lightbox, heavy wall-mounted frame
    let style=feature?(!b.i?'roof':'side'):(b.h<112?'roof':(roll<.34?'roof':(roll<.70?'side':'wall')))
@@ -858,9 +858,9 @@ function planSigns(byId){
    if(face)addSign({b,style,sideDir,w,h,face})
   }
   // Street-canyon mini lightboxes (2x scale) projecting between buildings across all heights!
-  if(b.h>deckY+7&&b.w>=11&&hash(b.i,b.j,416)<.76){
+  if(b.h>deckY+7&&b.w>=11&&hash(b.i,b.j,416)<.32){
    const tall=b.h-deckY
-   const count=Math.min(5,1+Math.floor(tall/26)+Math.floor(hash(b.i,b.j,417)*2))
+   const count=Math.min(2,1+Math.floor(tall/75))
    for(let k=0;k<count;k++){
     const vert=paidV.length>0&&(paidH.length===0||hash(b.i+k,b.j+k,424)<.35)
     let mw,mh
