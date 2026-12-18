@@ -916,7 +916,9 @@ function makeCrawler(){
  // Local Y follows the spinal tangent. Transport the radial axis through bends.
  function orient(d,r){
   axis.copy(d).normalize()
+  if(axis.lengthSq()<1e-8)axis.copy(Y)
   right.copy(r).addScaledVector(axis,-r.dot(axis)).normalize()
+  if(right.lengthSq()<1e-8)right.crossVectors(axis,Math.abs(axis.y)<.95?Y:V(1,0,0)).normalize()
   side.crossVectors(right,axis)
   q.setFromRotationMatrix(basis.makeBasis(right,axis,side))
  }
@@ -930,7 +932,7 @@ function makeCrawler(){
  let lastZ,slowTime
  let snare,captive,grabAt
  const urgency=t=>.5+.5*Math.cos((t-10)*tau/16)
- const bodyAt=()=>root.clone().add(V(13*Math.sin(clock*1.9),13*Math.cos(clock*3.8),0))
+ const bodyAt=()=>root.clone().add(V(11*Math.sin(clock*1.55),8*Math.cos(clock*2.55),0))
  const eyeAt=()=>bodyAt().add(V(0,6,-125))
  function grabSound(descend){
   if(!sound||mode!=='play')return
@@ -941,9 +943,48 @@ function makeCrawler(){
   v.gain.exponentialRampToValueAtTime(.001,t+.83)
   osc.connect(v).connect(sound.destination);osc.start(t);osc.stop(t+.84)
  }
- const windup=.42,reach=.32,catchTime=windup+reach
+ const palm=V(),socket=V(),aim=V(),wristFrame=new T.Quaternion()
+ let closeReady=0
  function palmRest(){
-  return bodyAt().add(V(28*Math.sin(clock*1.4),-74+12*Math.sin(clock*2),-160))
+  const rest=bodyAt().add(V(24*Math.sin(clock*1.26),-74+10*Math.sin(clock*1.76),-160))
+  const offset=p.z+55-rest.z
+  rest.z+=(offset+Math.hypot(offset,16))*.5
+  return rest
+ }
+ function facing(direction){
+  if(direction.lengthSq()<.0001)return wristFrame.clone()
+  return new T.Quaternion().setFromUnitVectors(aim,direction.normalize()).multiply(wristFrame).normalize()
+ }
+ function movePalm(dt){
+  const rest=palmRest(),previous=socket.clone()
+  const t=snare?age-snare.start:0
+  if(snare){
+   const recoil=ease(t/snare.wind),back=ease((t-snare.hitAt-.09)/.67)
+   palm.copy(snare.origin).addScaledVector(snare.axis,-snare.pullback*recoil)
+   palm.lerp(snare.target.clone().addScaledVector(snare.axis,-19),ease((t-snare.wind)/snare.travel)).lerp(rest,back)
+   wristFrame.copy(snare.rotation).slerp(snare.aligned,recoil)
+   aim.copy(Y).applyQuaternion(wristFrame)
+   if(back>0)wristFrame.slerp(facing(p.clone().sub(palm)),back)
+  }else{
+   palm.lerp(rest,1-Math.exp(-12*dt))
+   wristFrame.slerp(facing(p.clone().sub(palm)),1-Math.exp(-14*dt))
+  }
+  aim.copy(Y).applyQuaternion(wristFrame)
+  socket.copy(palm).addScaledVector(aim,19)
+  if(!snare)return
+  // Sweep the actual claw centre relative to the player's motion between ticks.
+  const a=previous.sub(snare.previous),b=socket.clone().sub(p)
+  snare.previous.copy(p)
+  if(t>=snare.wind&&t<=snare.hitAt+.09){
+   const delta=b.clone().sub(a)
+   const along=clamp(-a.dot(delta)/Math.max(1e-9,delta.lengthSq()))
+   if(a.addScaledVector(delta,along).lengthSq()<=14*14){
+    captive={time:0,start:p.clone(),rotation:C.quaternion.clone(),wrist:wristFrame.clone(),offset:palm.clone().sub(p)}
+    hook=null;vel.setScalar(0);keys={};speed=0
+    thump(.7,.81);grabSound(true);return
+   }
+  }
+  if(t>=snare.hitAt+.76)snare=null
  }
  function animateCapture(dt){
   captive.time+=dt
@@ -978,6 +1019,8 @@ function makeCrawler(){
   snare=captive=null;grabAt=7+Math.random()*1.5
   next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
   lastZ=p.z;slowTime=0;root.set(0,260,p.z+450+openingGap(0));legs.length=0
+  closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
+  wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
    let foot=point(i,p.z+openingGap(0),p.x)
    legs.push({foot,from:foot.clone(),goal:foot.clone(),start:-5,due:.22+((i*5)%6)*.55})
@@ -1039,23 +1082,20 @@ function makeCrawler(){
   const closing=ease((slowTime-1)/5)
   root.z+=(p.z+450+openingGap(age)-177*closing-160*pressure-root.z)*pace
   root.y+=(Math.max(236,p.y+72)-root.y)*pace
-  if(!snare&&!attack&&age>=grabAt){
-   snare={start:age,target:p.clone(),axis:p.clone().sub(palmRest()).normalize(),checked:false}
+  const close=socket.distanceToSquared(p)<75*75
+  if(!snare&&(!attack||close)&&(age>=grabAt||(close&&age>=closeReady&&grabAt!==Infinity))){
+   const axis=p.clone().sub(palm)
+   if(axis.lengthSq()<.001)axis.copy(aim)
+   axis.normalize()
+   const wind=close ? .21 : .42,travel=close ? .19 : .32
+   snare={start:age,target:p.clone(),previous:p.clone(),axis,origin:palm.clone(),
+    wind,travel,hitAt:wind+travel,rotation:wristFrame.clone(),aligned:facing(axis),pullback:close?18:42}
+   closeReady=age+2.6
    grabAt=age+8.5-3.5*rush+Math.random()
    grabSound(false)
   }
-  if(snare){
-   const t=age-snare.start
-   if(t>=catchTime&&!snare.checked){
-    snare.checked=true
-    if(p.distanceTo(snare.target)<14){
-     captive={time:0,start:p.clone(),rotation:C.quaternion.clone()}
-     hook=null;vel.setScalar(0);keys={};speed=0
-     thump(.7,.81);grabSound(true);return
-    }
-   }
-   if(t>1.5)snare=null
-  }
+  movePalm(dt)
+  if(captive)return
   if(!snare&&!attack&&age>=next&&slowTime>=5.5&&rush>.36)lock()
   for(let i=0;i<6;i++){
    let l=legs[i]
@@ -1076,7 +1116,7 @@ function makeCrawler(){
    const duration=l.duration||1.38
    let u=clamp((age-l.start)/duration)
    l.foot.copy(l.from).lerp(l.goal,ease(u))
-   l.foot.y+=Math.sin(Math.PI*u)*(129+26*Math.cos(i))
+   l.foot.y+=16*u*u*(1-u)*(1-u)*(129+26*Math.cos(i))
    if(u===1&&age-l.start<duration+dt){
     ambience?.stepMetal(T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85))
     thump(.13,.89)
@@ -1088,15 +1128,17 @@ function makeCrawler(){
  }
  function limb(i,body){
   const s=i%2?1:-1,row=i>>1,foot=legs[i].foot
-  let f=clock*2.1+i*2.37,w=Math.sin(f),strike=attack?.i===i
+  let f=clock*1.46+i*2.37,w=Math.sin(f),strike=attack?.i===i
   const end=foot.clone().add(V(0,54,0))
   let a=body.clone().add(V(s*56,5,66*(row-1)))
-  let knee=V(foot.x+s*(67+29*w),Math.max(body.y+69+34*w,end.y+104),foot.z+41*Math.cos(f))
+  const low=body.y+69+23*w,high=end.y+104
+  let knee=V(foot.x+s*(67+22*w),(low+high+Math.hypot(high-low,38))*.5,foot.z+31*Math.cos(f))
   let spine=new T.CatmullRomCurve3([a,a.clone().add(V(s*(106+row*21),67+45*Math.cos(f),88*(row-1))),
    a.clone().lerp(knee,.56).add(V(s*37,78+49*Math.sin(f+.8),0)),knee,
    end.clone().add(V(s*(19+15*Math.sin(f)),93,27*Math.sin(f))),end])
   spine.arcLengthDivisions=70
-  let n=Math.min(78,Math.ceil(spine.getLength()/23)),pts=spine.getSpacedPoints(n)
+  // Persistent indices keep armour and lamps attached as the spine bends.
+  let n=[36,26,30][row],pts=spine.getSpacedPoints(n)
   let r=V(0,0,1)
   for(let j=0;j<n;j++){
    let u=j/n,d=pts[j+1].clone().sub(pts[j]),h=d.length(),R=51-11*u
@@ -1120,24 +1162,19 @@ function makeCrawler(){
  function graspArm(body){
   // Point the whole wrist and all five fingers down the line of sight.
   const t=snare?age-snare.start:0
-  let end=palmRest(),dir=p.clone().sub(end).normalize()
-  if(snare){
-   const recoil=ease(t/windup)*(1-ease((t-catchTime)/.72))
-   const extension=ease((t-windup)/reach)*(1-ease((t-catchTime-.08)/.68))
-   end.addScaledVector(snare.axis,-42*recoil)
-   end.lerp(snare.target.clone().addScaledVector(snare.axis,-19),extension)
-   dir.copy(p).sub(end).normalize().lerp(snare.axis,extension).normalize()
-  }
+  let end=palm.clone(),wrist=wristFrame.clone()
   if(captive){
-   dir.copy(snare.axis).lerp(Y,ease(captive.time/.46)).normalize()
-   end.copy(C.position).addScaledVector(dir,-19)
+   const lift=ease(captive.time/.46)
+   wrist.copy(captive.wrist).slerp(new T.Quaternion(),lift)
+   end.copy(C.position).add(captive.offset.clone().lerp(V(0,-19,0),lift))
   }
+  const dir=Y.clone().applyQuaternion(wrist)
   let start=body.clone().add(V(0,-50,-42))
   let mid=start.clone().lerp(end,.5)
   mid.y=Math.min(start.y,end.y)-44
-  mid.x+=24*Math.sin(clock*2.6)
+  mid.x+=18*Math.sin(clock*1.65)
   const curve=new T.CatmullRomCurve3([start,start.clone().add(V(0,-42,-26)),mid,end.clone().addScaledVector(dir,-30),end])
-  let n=Math.min(100,Math.ceil(curve.getLength()/10)),pts=curve.getSpacedPoints(n)
+  let n=44,pts=curve.getSpacedPoints(n)
   let ref=V(1,0,0)
   for(let j=0;j<n;j++){
    const d=pts[j+1].clone().sub(pts[j]),h=d.length(),r=18-10*j/n
@@ -1147,15 +1184,12 @@ function makeCrawler(){
    piece(j%4===0?lamp:tube,j%4===0?red:rust,0,-h*.4,0,r,1.2,r)
   }
   base=end
-  const across=V(-dir.z,0,dir.x)
-  if(across.lengthSq()<.0001)across.set(1,0,0)
-  orient(dir,across.normalize())
-  const wrist=q.clone()
+  q.copy(wrist)
   piece(tube,iron,0,0,0,15,9,15)
   piece(tube,lip,0,5,0,14,2,14)
   piece(tube,dark,0,6,0,10,3,10)
   piece(lens,red,0,8,0,6,2,6)
-  let open=captive?1-ease(captive.time/.28):snare?ease(t/.36)*(1-ease((t-catchTime)/.18)):0
+  let open=captive?1-ease(captive.time/.28):snare?ease(t/snare.wind)*(1-ease((t-snare.hitAt)/.18)):0
   const angle=Math.PI/5
   for(let k=0;k<5;k++){
    let a=k*tau/5+angle,x=Math.sin(a),z=Math.cos(a)
@@ -1659,8 +1693,8 @@ const I18N={
   toggle:'EN / 中文'
  },
  en:{
-  docTitle:'DOOMSDAY TSUNAMI / REDSHIFT',
-  gameTitle:'DOOMSDAY TSUNAMI',
+  docTitle:'STORMRUN / REDSHIFT',
+  gameTitle:'STORMRUN',
   flight:'FLIGHT',
   survival:'SURVIVAL',
   start:'START ESCAPE　↗',
