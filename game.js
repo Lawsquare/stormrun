@@ -115,47 +115,58 @@ let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys
 const hash=(i,j,k)=>{let v=Math.sin(i*78.233+j*13.71+k*43.3)*43458.37;return v-Math.floor(v)}
 const normalMax=241
 function building(i,j){
+ // Alternating urban skyline zones: ~650m low-rise flats <-> ~350m dense skyscraper CBD, repeating!
+ let dist=Math.max(0,-j)
+ let phase=((dist%20)/20)+Math.sin(i*.27+j*.11)*.04
+ let u=Math.abs(((phase%1)+1)%1-.55)
+ let cbd=1-T.MathUtils.smoothstep(u,.11,.27)
  let arch=hash(i,j,5),type='shop',w,d,h
- if(arch<.56){
-  // 56%: Low flat-roof houses, street shops & low-rise blocks (5-18m above street)
-  type='shop';w=16+hash(i,j,1)*26;d=16+hash(i,j,2)*24;h=86+hash(i,j,3)*13
- }else if(arch<.72){
-  // 16%: Low-mid industrial / apartment blocks (12-28m above street)
-  type='industrial';w=22+hash(i,j,1)*18;d=22+hash(i,j,2)*16;h=93+hash(i,j,3)*16
- }else if(arch<.79){
-  // 7%: Gothic multi-spire cathedral rising moderately above the low roofs
-  type='cathedral'
-  let rot=hash(i,j,6)>.5
-  w=rot?32+hash(i,j,1)*6:20+hash(i,j,1)*5
-  d=rot?20+hash(i,j,2)*5:32+hash(i,j,2)*6
-  h=95+hash(i,j,3)*12
- }else if(arch<.86){
-  // 7%: Mid-rise modern stepped terrace building
-  type='terrace';w=34+hash(i,j,1)*10;d=30+hash(i,j,2)*10;h=91+hash(i,j,3)*10
- }else if(arch<.90){
-  // 4%: Mid-tall hotel or cantilever modern block
-  if(hash(i,j,7)<.55){
+ if(hash(i,j,55)<cbd){
+  // Dense Skyscraper CBD zone (tall & dramatic like previous skyline)
+  if(arch<.14){
+   type='spire';w=11+hash(i,j,1)*5.5;d=11+hash(i,j,2)*5.5;h=185+hash(i,j,3)*120
+  }else if(arch<.28){
+   type='trade';w=43+hash(i,j,1)*7;d=43+hash(i,j,2)*7;h=126+hash(i,j,3)*64
+  }else if(arch<.42){
    type='hotel'
    let rot=hash(i,j,6)>.5
-   w=rot?38+hash(i,j,1)*8:16+hash(i,j,1)*6
-   d=rot?16+hash(i,j,2)*6:38+hash(i,j,2)*8
-   h=118+hash(i,j,3)*34
+   w=rot?42+hash(i,j,1)*7:16+hash(i,j,1)*6
+   d=rot?16+hash(i,j,2)*6:42+hash(i,j,2)*7
+   h=136+hash(i,j,3)*88
+  }else if(arch<.56){
+   type='cantilever';w=15+hash(i,j,1)*6;d=15+hash(i,j,2)*6;h=135+hash(i,j,3)*88
+  }else if(arch<.69){
+   type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=116+hash(i,j,3)*38
+  }else if(arch<.81){
+   type='hollow';w=44+hash(i,j,1)*6;d=24+hash(i,j,2)*12;h=90+hash(i,j,3)*8
+  }else if(arch<.91){
+   type='terrace';w=40+hash(i,j,1)*8;d=36+hash(i,j,2)*10;h=106+hash(i,j,3)*24
   }else{
-   type='cantilever';w=16+hash(i,j,1)*6;d=16+hash(i,j,2)*6;h=112+hash(i,j,3)*32
-  }
- }else if(arch<.965){
-  // 6.5%: Rare large-footprint high-rise office / trade center / hollow landmark
-  let pick=hash(i,j,8)
-  if(pick<.55){
-   type='trade';w=43+hash(i,j,1)*7;d=40+hash(i,j,2)*10;h=142+hash(i,j,3)*48
-  }else if(pick<.8){
-   type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=112+hash(i,j,3)*26
-  }else{
-   type='hollow';w=44+hash(i,j,1)*6;d=24+hash(i,j,2)*12;h=88+hash(i,j,3)*6
+   type='cathedral'
+   let rot=hash(i,j,6)>.5
+   w=rot?34+hash(i,j,1)*6:22+hash(i,j,1)*5
+   d=rot?22+hash(i,j,2)*5:34+hash(i,j,2)*6
+   h=112+hash(i,j,3)*28
   }
  }else{
-  // 3.5%: Occasional tall slender needle spire landmark
-  type='spire';w=12+hash(i,j,1)*5.5;d=12+hash(i,j,2)*5.5;h=172+hash(i,j,3)*68
+  // Low-rise realistic district: mostly flats/shops with rare large office towers & occasional spires
+  if(arch<.60){
+   type='shop';w=16+hash(i,j,1)*26;d=16+hash(i,j,2)*24;h=86+hash(i,j,3)*13
+  }else if(arch<.76){
+   type='industrial';w=22+hash(i,j,1)*18;d=22+hash(i,j,2)*16;h=92+hash(i,j,3)*15
+  }else if(arch<.83){
+   type='cathedral'
+   let rot=hash(i,j,6)>.5
+   w=rot?32+hash(i,j,1)*6:20+hash(i,j,1)*5
+   d=rot?20+hash(i,j,2)*5:32+hash(i,j,2)*6
+   h=94+hash(i,j,3)*11
+  }else if(arch<.90){
+   type='terrace';w=34+hash(i,j,1)*10;d=30+hash(i,j,2)*10;h=90+hash(i,j,3)*10
+  }else if(arch<.965){
+   type='trade';w=43+hash(i,j,1)*7;d=40+hash(i,j,2)*10;h=136+hash(i,j,3)*44
+  }else{
+   type='spire';w=12+hash(i,j,1)*5.5;d=12+hash(i,j,2)*5.5;h=168+hash(i,j,3)*64
+  }
  }
  if(!i&&j<0&&j>=-3){type='shop';w=28;d=28;h=[0,92,108,98][-j]}
  if(!i&&!j){type='std';w=d=36;h=120}
@@ -165,7 +176,7 @@ function building(i,j){
    type='spire';h=normalMax*(1.35+.35*hash(i,j,182))
  }
  let x=i*55,z=j*55
- return {i,j,x,z,w,h,d,type,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+ return {i,j,x,z,w,h,d,type,cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
 }
 const rigScene=new T.Scene(),eyeCam=new T.PerspectiveCamera(57,1,.01,5),gun=new T.Group()
 rigScene.add(gun,new T.HemisphereLight(0xcdeaff,0x413a56,1.5))
@@ -567,7 +578,7 @@ function rebuild(){
   if(blk.z-blk.d/2>front+195||dead.has(blk.id))continue
   byId.set(blk.id,blk)
  }
- for(let {x,z,w,h,d,type,i,j,id} of byId.values()){
+ for(let {x,z,w,h,d,type,cbd,i,j,id} of byId.values()){
  let first=ribs.count
  layoutWalls(i,j,h,type)
  facade({x,z,w,d,h,i,j,id})
@@ -641,7 +652,7 @@ function rebuild(){
    addTower(x+(hash(i,j,77)-.5)*Math.max(0,w-pw-3),h+ph*.5,z+(hash(i,j,78)-.5)*Math.max(0,d-pd-3),pw,ph,pd)
   }
  }else if(type==='cantilever'){
-  let ovH=16+hash(i,j,79)*20
+  let ovH=(16+hash(i,j,79)*20)*(1+.55*(cbd||0))
   let ovW=Math.min(46,w+16+hash(i,j,80)*10),ovD=Math.min(46,d+14+hash(i,j,81)*10)
   let shiftX=(hash(i,j,82)-.5)*10,shiftZ=(hash(i,j,83)-.5)*10
   addTower(x+shiftX,h+ovH*.5,z+shiftZ,ovW,ovH,ovD)
@@ -709,7 +720,7 @@ function rebuild(){
  }else if(type==='hollow'){
   // Giant modern portal / hollow-center skyscraper (huge fly-through opening in the middle!)
   let axisX=hash(i,j,108)>.5
-  let colH=52+hash(i,j,109)*48,beamH=15+hash(i,j,110)*12
+  let colH=(52+hash(i,j,109)*48)*(1+.45*(cbd||0)),beamH=15+hash(i,j,110)*12
   let span=axisX?w:d,thick=axisX?d:w
   let colW=span*.25,sep=span*.375
   if(axisX){
