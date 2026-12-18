@@ -619,7 +619,7 @@ function supportedAt(a){
  }
  return false
 }
-let sound,rumble,ambience,playingThunder,nextBolt,boltAt,thunderAt,stormDistance
+let sound,rumble,ambience,sfx,playingThunder,nextBolt,boltAt,thunderAt,stormDistance
 function makeAmbience(ctx){
  const hz=ctx.sampleRate,rand=(a,b)=>a+(b-a)*Math.random()
  const master=ctx.createGain(),limit=ctx.createDynamicsCompressor()
@@ -723,6 +723,66 @@ function makeAmbience(ctx){
  function fade(level,t=ctx.currentTime){master.gain.setTargetAtTime(level,t,level?.36:.055)}
  return {update,stepMetal,fade}
 }
+function makeSfx(ctx){
+ const hz=ctx.sampleRate,nLen=Math.floor(hz*1.5)
+ const nBuf=ctx.createBuffer(1,nLen,hz),nd=nBuf.getChannelData(0)
+ for(let i=0;i<nLen;i++)nd[i]=Math.random()*2-1
+ const master=ctx.createGain();master.gain.value=.58;master.connect(ctx.destination)
+ // Persistent low-cost loop for grapple reel + high-speed wind rush
+ const zipSrc=ctx.createBufferSource();zipSrc.buffer=nBuf;zipSrc.loop=true
+ const reelF=ctx.createBiquadFilter();reelF.type='bandpass';reelF.frequency.value=1200;reelF.Q.value=4.5
+ const reelG=ctx.createGain();reelG.gain.value=0
+ const windF=ctx.createBiquadFilter();windF.type='bandpass';windF.frequency.value=620;windF.Q.value=1.1
+ const windG=ctx.createGain();windG.gain.value=0
+ zipSrc.connect(reelF).connect(reelG).connect(master)
+ zipSrc.connect(windF).connect(windG).connect(master)
+ zipSrc.start()
+ function burst(freq0,freq1,q,dur,vol,type='bandpass'){
+  const t=ctx.currentTime,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain()
+  s.buffer=nBuf;s.loop=true
+  f.type=type;f.Q.value=q;f.frequency.setValueAtTime(freq0,t);f.frequency.exponentialRampToValueAtTime(freq1,t+dur)
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
+  s.connect(f).connect(g).connect(master);s.start(t,Math.random());s.stop(t+dur+.02)
+ }
+ function tone(freq0,freq1,dur,vol,type='sine'){
+  const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain()
+  o.type=type;o.frequency.setValueAtTime(freq0,t);o.frequency.exponentialRampToValueAtTime(freq1,t+dur)
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
+  o.connect(g).connect(master);o.start(t);o.stop(t+dur+.02)
+ }
+ return {
+  fire(){
+   tone(260,68,.09,.42,'triangle')
+   tone(880,320,.07,.16,'sawtooth')
+   burst(2600,980,2.2,.15,.36)
+  },
+  hit(){
+   tone(1720,1240,.11,.19,'triangle')
+   tone(2580,1920,.08,.11,'sine')
+   tone(145,46,.1,.36,'sine')
+   burst(1800,620,1.6,.09,.24)
+  },
+  jump(air){
+   if(air){
+    tone(165,440,.17,.26,'sine')
+    burst(720,2200,1.8,.19,.24)
+   }else{
+    tone(105,255,.18,.34,'sine')
+    burst(380,1280,1.4,.21,.28)
+   }
+  },
+  zip(level){
+   const t=ctx.currentTime
+   const active=level>.01
+   const reelVol=active?(level>.6?.22*level:.12):0
+   const windVol=active&&level>.6?.28*level:0
+   reelF.frequency.setTargetAtTime(level>.6?1350+620*level:2100,t,.04)
+   windF.frequency.setTargetAtTime(520+540*level,t,.05)
+   reelG.gain.setTargetAtTime(reelVol,t,active?.03:.06)
+   windG.gain.setTargetAtTime(windVol,t,active?.04:.07)
+  }
+ }
+}
 function enableThunder(){
  if(!window.AudioContext)return
  try{
@@ -740,6 +800,7 @@ function enableThunder(){
  data[i]=Math.tanh((low-dc)*9*roll+mid*1.9*Math.exp(-t*6))*Math.min(1,t*95)*Math.exp(-t*.76)*Math.min(1,4.8-t)
  }
  ambience=makeAmbience(sound)
+ sfx=makeSfx(sound)
  }catch{sound=null}
 }
 const strikeLight={value:0}
@@ -1483,6 +1544,7 @@ function fire(){
  if(hook?.hit)releaseGrip()
  fired=performance.now()/1000
  hook={pos:p.clone(),dir:C.getWorldDirection(V()),hit:false}
+ sfx?.fire()
 }
 function shoot(dt){
  let {pos,dir}=hook,ray=new T.Ray(pos,dir),range=410*dt,nearest=range,hit=null
@@ -1501,6 +1563,7 @@ function shoot(dt){
  if(hit){
  pos.copy(hit.q);hook.hit=true;hook.id=hit.id;hook.tile=hit.tile;pos.y=Math.max(1.8,pos.y)
  jumpsLeft=2
+ sfx?.hit()
  }
  else pos.addScaledVector(dir,range)
 }
@@ -1666,6 +1729,7 @@ if(typeof langBtn!=='undefined'){
 applyLang()
 function panel(m,reason='washed'){
  ambience?.fade(0)
+ sfx?.zip(0)
  playingThunder?.stop()
  mode=m;if(m==='lost')lostReason=reason
  keys={};menu.hidden=hud.hidden=false
@@ -1693,10 +1757,12 @@ onblur=()=>{if(mode==='play')panel('pause')}
 function boosting(){return mode==='play'&&(keys.ShiftLeft||keys.ShiftRight)}
 function jump(){
  if(crawler.captive||jumpsLeft<=0)return
+ const isAir=jumpsLeft===1
  jumpsLeft--
  if(hook?.hit)releaseGrip()
  hover=0
  vel.y=coasting?Math.max(jumpSpeed,vel.y):jumpSpeed
+ sfx?.jump(isAir)
 }
 onkeydown=e=>{
  if(e.code==='Space'&&mode==='play'){
@@ -2199,6 +2265,7 @@ function frame(now){
  crawler.render()
  C.updateMatrixWorld()
  if(mode==='play')weapon(time.value)
+ sfx?.zip(mode==='play'&&!crawler.captive?(hook?.hit?(boosting()?1.25:1):hook?.38:0):0)
  towLine()
  updateLightning()
  floodVisual();sky.position.copy(C.position);renderRiver()
