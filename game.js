@@ -619,7 +619,110 @@ function supportedAt(a){
  }
  return false
 }
-let sound,rumble,rainLoop,playingThunder,nextBolt,boltAt,thunderAt,stormDistance
+let sound,rumble,ambience,playingThunder,nextBolt,boltAt,thunderAt,stormDistance
+function makeAmbience(ctx){
+ const hz=ctx.sampleRate,rand=(a,b)=>a+(b-a)*Math.random()
+ const master=ctx.createGain(),limit=ctx.createDynamicsCompressor()
+ master.gain.value=0
+ limit.threshold.value=-14;limit.ratio.value=4;limit.knee.value=7
+ limit.attack.value=.006;limit.release.value=.32
+ master.connect(limit).connect(ctx.destination)
+ const echo=ctx.createDelay(),walls=ctx.createBiquadFilter(),ret=ctx.createGain()
+ echo.delayTime.value=.237;walls.frequency.value=1190;ret.gain.value=.23
+ echo.connect(walls).connect(ret).connect(master)
+ // Only raw excitation repeats. Filters keep their state across every wrap.
+ const noise=ctx.createBuffer(1,Math.floor(hz*6.37),hz),samples=noise.getChannelData(0)
+ for(let i=0;i<samples.length;i++)samples[i]=rand(-1,1)
+ function band(freq,q,pan,rate){
+  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),stereo=ctx.createStereoPanner()
+  src.buffer=noise;src.loop=true;src.playbackRate.value=rate
+  filter.type='bandpass';filter.frequency.value=freq;filter.Q.value=q
+  gain.gain.value=0;stereo.pan.value=pan
+  src.connect(filter).connect(gain).connect(stereo).connect(master)
+  src.start(0,rand(0,6))
+  return (t,level,f=freq,s=.45)=>{
+   gain.gain.setTargetAtTime(level,t,s)
+   filter.frequency.setTargetAtTime(f,t,s)
+  }
+ }
+ const rain=[],wind=[],wash=[],steel=[]
+ for(const s of [-1,1]){
+  rain.push(band(3710,.84,s*.84,rand(.82,1.08)))
+  wind.push(band(350,1.58,s*.72,rand(.41,.68)))
+  wash.push(band(730,.68,s*.91,rand(.53,.86)))
+  steel.push(band(195,8,s*.44,rand(.32,.54)))
+ }
+ const depth=band(66,1.1,0,.427),engine=band(103,4.4,0,.283)
+ // A short, irregular train of impacts excites the inharmonic modes of a steel plate.
+ const plates=[]
+ for(let k=0;k<3;k++){
+  const b=ctx.createBuffer(1,Math.floor(hz*1.65),hz),data=b.getChannelData(0)
+  for(const [f,amp,decay] of [[62,.47,4],[129,.26,5],[287,.21,3.6],[533,.13,6],[921,.07,8],[1882,.05,16]]){
+   const step=2*Math.PI*f*rand(.89,1.14)/hz,fall=Math.exp(-decay/hz)
+   let a=0,b1=0,feedback=2*Math.cos(step)*fall
+   for(let i=0;i<data.length;i++){
+    const t=i/hz
+    const force=t<.14?(Math.random()-.5)*Math.exp(-t*29):0
+    const v=force+feedback*a-fall*fall*b1
+    b1=a;a=v;data[i]+=amp*v*Math.sin(step)
+   }
+  }
+  let peak=.0001
+  for(let i=0;i<data.length;i++){
+   data[i]*=Math.min(1,i/(hz*.003),(data.length-i)/(hz*.08))
+   peak=Math.max(peak,Math.abs(data[i]))
+  }
+  for(let i=0;i<data.length;i++)data[i]/=peak
+  plates.push(b)
+ }
+ function strike(t,pan,level,rate){
+  const src=ctx.createBufferSource(),g=ctx.createGain(),panner=ctx.createStereoPanner()
+  src.buffer=plates[Math.floor(rand(0,3))];src.playbackRate.value=rate
+  g.gain.value=level;panner.pan.value=pan
+  src.connect(g).connect(panner).connect(master);panner.connect(echo);src.start(t)
+ }
+ function hiss(t,pan,level,f,duration){
+  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),g=ctx.createGain(),panner=ctx.createStereoPanner()
+  src.buffer=noise;filter.type='bandpass';filter.Q.value=2.8
+  filter.frequency.setValueAtTime(f,t);filter.frequency.exponentialRampToValueAtTime(f*.37,t+duration)
+  panner.pan.value=pan
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+duration*.12)
+  g.gain.exponentialRampToValueAtTime(.0001,t+duration)
+  src.connect(filter).connect(g).connect(panner).connect(master)
+  src.start(t,rand(0,4),duration)
+ }
+ let due=0,gustAt=0,surgeAt=0,grindAt=0,gust=.4,surge=.5,drift=0,proximity=.2
+ function update(t,water,near,velocity,bank){
+  if(t<due)return
+  due=t+.14;proximity=near
+  if(t>=gustAt){gustAt=t+rand(1.2,5.4);gust=rand(.08,1);drift=rand(-.66,.66)}
+  if(t>=surgeAt){surgeAt=t+rand(2.3,6.7);surge=rand(.18,1)}
+  const strength=.37+.63*water
+  depth(t,(.34+surge*.54)*strength,52+26*surge,1.2)
+  engine(t,.09+.44*near,78+near*31,.75)
+  for(let i=0;i<2;i++){
+   const s=2*i-1,push=gust*(1+s*drift)
+   rain[i](t,.052+.022*push,3400+rand(-370,650))
+   wind[i](t,.078+.16*push+.085*velocity,185+230*push+187*velocity,.75)
+   wash[i](t,(.074+.144*surge)*strength*(1+s*bank*.46),425+surge*550,1.05)
+   steel[i](t,(.06+.28*near)*rand(.7,1.2),i?257+24*near:157+16*near,.52)
+  }
+  if(t>=grindAt){
+   grindAt=t+rand(2.3,6.8)-near*1.3
+   const pan=rand(-.81,.81)
+   hiss(t,pan,.07+.16*near,rand(780,1700),rand(.65,1.84))
+   strike(t+rand(.12,.48),pan,.04+.12*near,rand(.56,.84))
+  }
+  if(Math.random()<.55)hiss(t+rand(0,.11),rand(-1,1),rand(.034,.115),rand(2600,6200),rand(.024,.088))
+ }
+ function stepMetal(pan,t=ctx.currentTime){
+  let power=(.042+.17*proximity)*rand(.72,1.12)
+  strike(t,pan,power,rand(.62,.97))
+  if(Math.random()<.72)strike(t+rand(.074,.2),pan,power*.46,rand(1,1.46))
+ }
+ function fade(level,t=ctx.currentTime){master.gain.setTargetAtTime(level,t,level?.36:.055)}
+ return {update,stepMetal,fade}
+}
 function enableThunder(){
  if(!window.AudioContext)return
  try{
@@ -636,17 +739,7 @@ function enableThunder(){
  const roll=.65+.19*Math.cos(t*9)+.16*Math.sin(t*17)
  data[i]=Math.tanh((low-dc)*9*roll+mid*1.9*Math.exp(-t*6))*Math.min(1,t*95)*Math.exp(-t*.76)*Math.min(1,4.8-t)
  }
- const rLen=Math.floor(hz*3),rBuf=sound.createBuffer(1,rLen,hz),rd=rBuf.getChannelData(0)
- let rl=0,rh=0
- for(let i=0;i<rLen;i++){
- const n=Math.random()*2-1
- rl+=(n-rl)*320/hz;rh+=(n-rh)*5200/hz
- const p=i/rLen,fade=Math.min(1,p*30,(1-p)*30)
- rd[i]=((rh-rl)*.34+rl*.55)*fade
- }
- rainLoop=sound.createBufferSource();rainLoop.buffer=rBuf;rainLoop.loop=true
- const rg=sound.createGain();rg.gain.value=.18
- rainLoop.connect(rg).connect(sound.destination);rainLoop.start()
+ ambience=makeAmbience(sound)
  }catch{sound=null}
 }
 const strikeLight={value:0}
@@ -902,6 +995,7 @@ function makeCrawler(){
    l.foot.copy(l.from).lerp(l.goal,ease(u))
    l.foot.y+=Math.sin(Math.PI*u)*(129+26*Math.cos(i))
    if(u===1&&age-l.start<duration+dt){
+    ambience?.stepMetal(T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85))
     thump(.13,.89)
     const y=waterHeight(l.foot)
     if(y>deckY)for(let k=0;k<7;k++)burst(l.foot.x+40*Math.cos(k*tau/7),y,l.foot.z+40*Math.sin(k*tau/7),20)
@@ -998,6 +1092,12 @@ function makeCrawler(){
  }
  function render(){
   if(mode==='intro')clock=time.value
+  if(mode==='play'&&ambience){
+   const [left,right]=margins(p)
+   ambience.update(sound.currentTime,1-ease(Math.min(left,right,front-p.z)/77),
+    captive?1:1-ease((root.distanceTo(p)-155)/550),clamp(vel.length()/110),
+    Math.cos(yaw)*T.MathUtils.clamp((left-right)/50,-1,1))
+  }
   for(let m of pools)m.count=0
   const body=bodyAt()
   if(captive)directCamera()
@@ -1454,6 +1554,7 @@ function step(dt){
  city()
 }
 function panel(m){
+ ambience?.fade(0)
  playingThunder?.stop()
  mode=m;keys={};menu.hidden=hud.hidden=false
  if(document.pointerLockElement)document.exitPointerLock()
@@ -1464,6 +1565,7 @@ function panel(m){
 }
 go.onclick=()=>{
  enableThunder()
+ ambience?.fade(1)
  if(mode!=='pause')reset()
  mode='play';menu.hidden=true;hud.hidden=false;world.requestPointerLock()
 }
