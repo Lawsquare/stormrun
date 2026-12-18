@@ -1,6 +1,20 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Stormrun / City Ads</title>
 <style>
 *{box-sizing:border-box}body{background:radial-gradient(ellipse at top left,#183446,transparent 60%),#060e18;color:#ecf8ff;margin:0 auto;padding:5vh 5vw;max-width:980px;font:15px/1.65 system-ui,sans-serif}a,small{color:#94edff}small{letter-spacing:3px;font-weight:700}h1{font-size:clamp(30px,5vw,56px);margin:12px 0;line-height:1.2}article,form{background:#0c1b29e6;border:1px solid #315064;padding:22px;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}input,select,button{font:inherit;border:1px solid #426277;border-radius:6px;background:#08141f;color:white;padding:11px;margin:6px 0;width:100%}button{cursor:pointer;color:#071824;background:#9bf6ff;font-weight:bold;width:auto;margin-right:8px}button:hover{background:white}button:disabled{opacity:.45}p{color:#bfd2df;white-space:pre-line}canvas,img{display:block;width:100%;max-width:540px;margin:12px auto;border-radius:5px}input[type=checkbox]{width:auto}#msg{color:#ffd7ab;white-space:pre-wrap;overflow-wrap:anywhere}#tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}#tiers label{border:1px solid #486573;padding:12px;border-radius:6px;cursor:pointer}#tiers label:has(:checked){border-color:#88edff;background:#19394a}input[type=radio]{width:auto;accent-color:#85eaff}b{display:block;font-size:22px}#result{overflow-wrap:anywhere}
+form h2{font-size:18px;margin:24px 0 12px;padding-top:20px;border-top:1px solid #2c4657}
+form h2:first-child{margin-top:0;border:none;padding:0}
+form>label:not([hidden]){display:block;margin-top:12px}
+form p{font-size:14px;margin:6px 0 15px}
+#tiers{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tiers label{font-size:13px;color:#bfd2df;background:#08141f}
+#tiers label:has(:checked){color:#aff6ff;box-shadow:inset 0 0 0 1px #88edff}
+#tiers b{font-size:26px;color:white}
+.bill{margin-top:22px;border-top:1px solid #315064;padding-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.bill b{color:#a2efff;font-size:24px}
+.bill button{margin:0}
+.steps{background:#10293a;border-left:3px solid #88edff;padding:12px 16px;font-size:14px}
+#main>a{overflow-wrap:anywhere}
+@media(max-width:700px){#tiers{grid-template-columns:repeat(2,minmax(0,1fr))}form{padding:14px}.bill button{width:100%}#tiers b{font-size:22px}}
 </style>
 <small>STORMRUN　 /　 CITY ADS</small><h1 id="heading"></h1><div id="main"></div><p id="msg" role="status"></p><div id="result"></div>
 <script>
@@ -59,13 +73,18 @@ if(params.has('admin')){
 }else{
  $('heading').textContent=t('让城市展示你的作品','Put your art in the city')
  add(root,'p',t('楼体海报与户外广告牌随机轮换。高级和黄金另含出生点、菜单轮播及外链。权重影响入选机会，不保证浏览量。','Rotating wall and rooftop placements. Plus and Gold also enter the spawn and menu rotations with a link. Weights affect selection, not guaranteed views.'))
- const f=add(root,'form',''),tiers=add(f,'div','');tiers.id='tiers'
+ add(root,'p',t('提交素材　→　邮箱收到账单　→　付款　→　审核通过后上线','Submit artwork → Receive invoice by email → Pay → Go live after review')).className='steps'
+ const f=add(root,'form','')
+ add(f,'h2',t('01　选择投放时长和位置','01　Choose a placement'))
+ const tiers=add(f,'div','');tiers.id='tiers'
  plans.forEach((n,i)=>{const l=add(tiers,'label','');l.innerHTML='<input type="radio" name="tier" value="'+i+'" '+(!i?'checked':'')+'> '+n+'<b>$'+['0.99','4.99','14.99','29.99'][i]+'</b>'+(i?t('30 天','30 days'):'24 h')+' · '+[1,1,4,10][i]+'×'})
  function input(label,type,max){const l=add(f,'label',label),el=add(l,'input','');el.type=type;el.required=true;el.maxLength=max;return el}
- const title=input(t('名称','Title'),'text',48),desc=input(t('简介','Caption'),'text',100),email=input(t('PayPal 账单邮箱','Email for PayPal invoice'),'email',160),url=input('HTTPS URL','url',350)
- const update=()=>{url.parentElement.hidden=url.disabled=+f.elements.tier.value<2}
- tiers.onchange=update;update()
- const file=input(t('上传 JPG / PNG，最大 5 MB','JPG / PNG up to 5 MB'),'file',1000);file.accept='image/jpeg,image/png'
+ const placement=add(f,'p','')
+ add(f,'h2',t('02　准备广告素材','02　Prepare your artwork'))
+ const title=input(t('广告名称','Title'),'text',48),desc=input(t('一句话介绍','Short description'),'text',100),url=input(t('点击广告后打开的网址','Destination URL'),'url',350)
+ url.placeholder='https://example.com';url.pattern='https://.+'
+ const file=input(t('上传图片并预览','Upload and preview'),'file',1000);file.accept='image/jpeg,image/png'
+ add(f,'p',t('建议使用 920 × 430 像素横图。支持 JPG、PNG，最大 5 MB。图片会按原比例完整展示。','Use a 920 × 430 landscape image. JPG or PNG, up to 5 MB. The preview preserves your full image.'))
  const canvas=add(f,'canvas','');canvas.width=920;canvas.height=430;canvas.hidden=true;canvas.style.display='none'
  let image=''
  file.onchange=async()=>{
@@ -80,9 +99,25 @@ if(params.has('admin')){
  msg.textContent=''
  }catch{msg.textContent=t('请更换图片','Choose another image')}
  }
- add(f,'p',t('一次性美元报价。提交后等待人工发送 PayPal 账单。确认付款并审核通过后开始计时。拒绝时已付款项由人工原路退款。邮箱仅用于订单联系。','One-time USD price. We email a PayPal invoice manually. Time starts after payment verification and approval. Rejected paid orders are refunded manually via PayPal. Email is used for orders only.'))
- input(t('我有权公开展示该素材并授权游戏在投放期展示。','I have permission and authorize public display during the campaign.'),'checkbox',10)
- const send=add(f,'button',t('提交订单，等待账单','Request invoice'))
+ add(f,'h2',t('03　接收账单与付款','03　Billing and payment'))
+ const email=input(t('接收付款账单的邮箱','Billing email'),'email',160)
+ email.placeholder='you@example.com';email.autocomplete='email'
+ add(f,'p',t('填写付款人常用的邮箱即可，仅用于订单联系。我们会手动发送 PayPal 账单，请查收邮件后再付款。','Enter the payer’s usual email address. We use it only for this order. We’ll send a PayPal invoice manually. Pay when it arrives.'))
+ add(f,'p',t('没有 PayPal 账户？如果账单页面提供信用卡或借记卡选项，你可以直接用卡支付。可用方式以结账页面为准。','No PayPal account? You can pay by credit or debit card if that option appears on the invoice checkout page.')).className='steps'
+ add(f,'p',t('确认到账并审核通过后开始计时。已付款的广告如未通过审核，我们会手动原路退款。','Your campaign starts once payment is verified and your ad is approved. We manually refund rejected paid orders to the original payment method.'))
+ const rights=input('','checkbox',10)
+ rights.parentElement.append(t(' 我有权公开展示此素材，并授权游戏在投放期内展示。',' I have permission and authorize public display during the campaign.'))
+ const bill=add(f,'div','');bill.className='bill'
+ const price=add(bill,'div',''),send=add(bill,'button',t('提交订单，等待账单','Request invoice'))
+ const update=()=>{
+  const i=+f.elements.tier.value
+  url.parentElement.hidden=url.disabled=i<2
+  placement.textContent=(i<2?t('楼体海报、户外广告牌','Wall posters and billboards'):t('楼体海报、户外广告牌、出生点和菜单轮播，含跳转链接','Wall posters, billboards, spawn and menu rotation with a link'))+t(' · 展示权重 ',' · Weight ')+[1,1,4,10][i]+'×'
+  price.textContent=plans[i]+' · '+(i?t('30 天','30 days'):'24 h')
+  add(price,'b','USD '+tiers.children[i].querySelector('b').textContent)
+ }
+ tiers.onchange=update;update()
+ add(f,'p',t('提交时不会扣款。一次性付款，不自动续费。','No charge on submission. One-time payment, no auto-renewal.'))
  f.onsubmit=async e=>{e.preventDefault();if(!image){msg.textContent=t('请等待图片预览','Wait for image preview');return}
  send.disabled=true
  try{const o=await api('submit',{tier:+f.elements.tier.value,name:title.value.trim(),description:desc.value,email:email.value,url:url.disabled?'':url.value,image,rights:true});location.hash=o.id+'.'+o.token;location.reload()}catch(err){msg.textContent=err.message;send.disabled=false}}
