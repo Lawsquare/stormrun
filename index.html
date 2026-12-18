@@ -24,9 +24,17 @@ strong{font:italic bold 36px monospace}
 .work-tag{font:bold 11px monospace;letter-spacing:2px;color:#abf6ff}
 .work-name{font-weight:900;font-size:clamp(16px,1.7vw,26px)}
 .work-arrow{position:absolute;right:4%;bottom:6%;font-size:24px}
-#thumbs{display:flex;gap:9px}
-#thumbs button{flex:1;min-width:0;aspect-ratio:2.14;margin:0;padding:0;transform:none;opacity:.55;background:#071321;border:1px solid #ffffff38}
-#thumbs button[aria-pressed=true],#thumbs button:hover{opacity:1;outline:2px solid #98edff;outline-offset:1px}
+.ad-strip{display:flex;justify-content:center;align-items:center;gap:10px;min-width:0}
+.ad-strip button{display:grid;place-items:center;margin:0;padding:0;transform:none;background:#08142199;border:0;transition:opacity .2s,background .2s}
+.ad-strip>button{flex:none;width:32px;height:32px;border-radius:50%;color:#e2f4ff}
+.ad-strip>button:hover{background:#345567}
+.ad-strip>button:before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateX(2px) rotate(135deg)}
+#adNext:before{transform:translateX(-2px) rotate(-45deg)}
+#thumbs{display:flex;gap:7px;min-width:0;width:min(100%,284px)}
+#thumbs button{display:block;flex:1;min-width:0;aspect-ratio:16/9;opacity:.58;overflow:hidden;border-radius:5px}
+#thumbs button:hover,#thumbs button[aria-pressed=true]{opacity:1}
+#thumbs button[aria-pressed=true]{box-shadow:0 0 0 2px #88edff}
+.ad-strip button:focus-visible{outline:2px solid white;outline-offset:3px}
 #pitchBox{color:#ddfaff;font-size:13px;line-height:1.6;border-top:1px solid #96deff44;padding-top:6px}
 #pitchBox summary{cursor:pointer;font-weight:bold;letter-spacing:1px}
 #menu:has(#moreWorks:not([hidden])){overflow-y:auto;align-items:center}
@@ -61,6 +69,11 @@ strong{font:italic bold 36px monospace}
         <span class="work-arrow">↗</span>
       </a>
     </div>
-  <div id="thumbs"></div><details id="pitchBox"><summary></summary><div></div></details></aside>
+  <div class="ad-strip">
+    <button id="adPrev" type="button" aria-label="上一条广告"></button>
+    <div id="thumbs"></div>
+    <button id="adNext" type="button" aria-label="下一条广告"></button>
+  </div>
+  <details id="pitchBox"><summary></summary><div></div></details></aside>
 </main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>

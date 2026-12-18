@@ -2265,9 +2265,12 @@ const picks=cards.map((card,i)=>{
  thumbs.append(el)
  return el
 })
+const prevAd=document.getElementById('adPrev'),nextAd=document.getElementById('adNext')
+prevAd.onclick=()=>showSlide(slide-1)
+nextAd.onclick=()=>showSlide(slide+1)
 function showSlide(i){
  clearTimeout(rotation)
- slide=i%cards.length
+ slide=(i+cards.length)%cards.length
  cards.forEach((card,n)=>{
   card.classList.toggle('active',slide===n)
   card.inert=slide!==n
@@ -2289,6 +2292,8 @@ function applyLang(){
  document.getElementById('hudReach').textContent=L.reach
  if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
  picks.forEach((el,n)=>el.setAttribute('aria-label',L.works[n][0]))
+ prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
+ nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.firstElementChild.textContent=lang==='zh'?'在这里投放广告 ＋':'Advertise here ＋'
  pitchBox.lastElementChild.textContent=lang==='zh'?'可选楼体巨幅海报、楼顶广告牌和暂停及结算页轮播。当前为示例展示，暂未开放预订。':'Wall posters, rooftop billboards and menu slides. Sample placements only. Booking opens later.'
  if(typeof worksTitle!=='undefined')worksTitle.textContent=L.worksTitle
