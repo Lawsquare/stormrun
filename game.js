@@ -750,17 +750,23 @@ function makeSfx(ctx){
    }
   }catch{}
  }
- load('fire');load('zip');load('jump')
- function play(name,vol,rate){
+ load('fire');load('zip');load('jump');load('grab');load('step')
+ function play(name,vol,rate,pan=0){
   const b=bufs[name];if(!b)return
   const s=ctx.createBufferSource(),g=ctx.createGain()
   s.buffer=b;s.playbackRate.value=rate
   g.gain.value=vol
-  s.connect(g).connect(master);s.start()
+  if(pan&&ctx.createStereoPanner){
+   const p=ctx.createStereoPanner();p.pan.value=pan
+   s.connect(g).connect(p).connect(master)
+  }else s.connect(g).connect(master)
+  s.start()
  }
  return {
   fire(){play('fire',1.15,.96+Math.random()*.08)},
   jump(air){play('jump',air?.75:.88,(air?1.12:.95)+Math.random()*.06)},
+  grab(caught){play('grab',caught?1.25:.85,caught?.84:1+Math.random()*.06)},
+  step(pan,heavy,near=1){play('step',heavy?1.25:(.28+.48*near),heavy?.78:.9+Math.random()*.14,pan)},
   zip(level){
    const t=ctx.currentTime,active=level>.01
    const vol=active?(level>.6?.72*level:.28):0
@@ -900,12 +906,7 @@ function makeCrawler(){
  const eyeAt=()=>bodyAt().add(V(0,6,-125))
  function grabSound(descend){
   if(!sound||mode!=='play')return
-  let t=sound.currentTime,osc=sound.createOscillator(),v=sound.createGain()
-  osc.type='triangle';osc.frequency.setValueAtTime(descend?185:52,t)
-  osc.frequency.exponentialRampToValueAtTime(descend?26:440,t+.68)
-  v.gain.setValueAtTime(.001,t);v.gain.exponentialRampToValueAtTime(.23,t+.18)
-  v.gain.exponentialRampToValueAtTime(.001,t+.83)
-  osc.connect(v).connect(sound.destination);osc.start(t);osc.stop(t+.84)
+  sfx?.grab(descend)
  }
  const palm=V(),socket=V(),aim=V(),wristFrame=new T.Quaternion()
  let closeReady=0
@@ -1007,6 +1008,7 @@ function makeCrawler(){
   a.hit=true;shake=age
   const hit=a.target
   thump(.94,.74)
+  sfx?.step(T.MathUtils.clamp(((hit.x-p.x)*Math.cos(yaw)-(hit.z-p.z)*Math.sin(yaw))/270,-.85,.85),true,1)
   for(let i=0;i<14;i++)burst(hit.x+38*Math.sin(i*tau/14),hit.y,hit.z+38*Math.cos(i*tau/14),18)
   let dirty=false
   for(let b of blocks){
@@ -1082,7 +1084,10 @@ function makeCrawler(){
    l.foot.copy(l.from).lerp(l.goal,ease(u))
    l.foot.y+=16*u*u*(1-u)*(1-u)*(129+26*Math.cos(i))
    if(u===1&&age-l.start<duration+dt){
-    ambience?.stepMetal(T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85))
+    const footPan=T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85)
+    const footNear=1-ease((l.foot.distanceTo(p)-110)/540)
+    sfx?.step(footPan,false,footNear)
+    ambience?.stepMetal(footPan)
     thump(.13,.89)
     const y=waterHeight(l.foot)
     if(y>deckY)for(let k=0;k<7;k++)burst(l.foot.x+40*Math.cos(k*tau/7),y,l.foot.z+40*Math.sin(k*tau/7),20)
@@ -1637,7 +1642,7 @@ function step(dt){
 }
 const I18N={
  zh:{
-  docTitle:'末日海啸 / REDSHIFT',
+  docTitle:'末日海啸',
   gameTitle:'末日海啸',
   flight:'飞行里程',
   survival:'生存时间',
@@ -1658,7 +1663,7 @@ const I18N={
   toggle:'EN / 中文'
  },
  en:{
-  docTitle:'STORMRUN / REDSHIFT',
+  docTitle:'STORMRUN',
   gameTitle:'STORMRUN',
   flight:'FLIGHT',
   survival:'SURVIVAL',
