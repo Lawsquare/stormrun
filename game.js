@@ -874,7 +874,7 @@ function makeCrawler(){
     gl_FragColor=vec4(ember+vec3(.042,.004,.002),1.);
    }`
  }))
- const talon=pool(new T.CylinderGeometry(.09,1,1,6),32)
+ const talon=pool(new T.CylinderGeometry(.09,1,1,6),40)
  const mat=new T.Matrix4(),color=new T.Color(),q=new T.Quaternion(),spin=new T.Quaternion()
  const loc=V(),scale=V(),basis=new T.Matrix4(),axis=V(),right=V(),side=V()
  // Local Y follows the spinal tangent. Transport the radial axis through bends.
