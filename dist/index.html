@@ -580,7 +580,7 @@ roof.onBeforeCompile=s=>{
  diffuseColor.rgb=vec3(.069,.076,.082)*relief.x*relief.y*(.62+.53*stone+.25*pools-.38*wet)
  +vec3(.11,.135,.15)*wet*ring;`)
 }
-const balconies=new Map(),facadeRanges=new Map()
+const balconies=new Map(),facadeRanges=new Map(),towerRanges=new Map(),trimRanges=new Map()
 function facade({x,z,w,d,h,i,j,id}){
  let range=Math.hypot(x-p.x,z-p.z)
  if(range>112)return
@@ -653,7 +653,7 @@ function facade({x,z,w,d,h,i,j,id}){
  }
 }
 function rebuild(){
- ribs.count=0;balconies.clear();facadeRanges.clear()
+ ribs.count=0;balconies.clear();facadeRanges.clear();towerRanges.clear();trimRanges.clear()
  towers.count=trim.count=0
  const byId=new Map()
  for(let blk of blocks){
@@ -666,6 +666,7 @@ function rebuild(){
  facade({x,z,w,d,h,i,j,id})
  if(ribs.count>first)facadeRanges.set(id,[first,ribs.count])
  put(towers,x,h/2,z,w,h,d)
+ let tFirst=towers.count,trFirst=trim.count
  if((!i&&!j)||h<=deckY+2)continue
  let extras=balconies.get(id)
  const addBox=(cx,cy,cz,bw,bh,bd)=>{
@@ -865,6 +866,8 @@ function rebuild(){
    }
   }
  }
+ if(towers.count>tFirst)towerRanges.set(id,[tFirst,towers.count])
+ if(trim.count>trFirst)trimRanges.set(id,[trFirst,trim.count])
  }
  for(const a of zones)a.needsUpdate=true
  finish(ribs);finish(towers);finish(trim)
@@ -1882,19 +1885,42 @@ function crumble(b,dir,distance){
  detach:.79+.64*k/n,spin:(hash(k,b.i,b.j)-.33)*.6,twist:(hash(k,b.j,75)-.5)*.43,
  kick:(hash(k,b.i,33)-.4)*7,drift:(hash(b.j,k,61)-.5)*7,details:[]})
  }
- // Snapshot the very same beams, AC units, balconies and window frames as the standing tower.
- let span=facadeRanges.get(b.id)
- if(span)for(let i=span[0];i<span[1];i++){
- ribs.getMatrixAt(i,partMatrix)
- let e=partMatrix.elements,y=e[13],hh=e[5]*.5
- for(let s of a.parts){
- let lo=Math.max(y-hh,s.lo),hi=Math.min(y+hh,s.hi)
- if(hi<=lo)continue
- let local=new T.Matrix4().makeScale(e[0],hi-lo,e[10])
- local.setPosition(e[12]-b.x,(hi+lo)*.5-s.cy,e[14]-b.z)
- s.details.push({local})
+ // Snapshot the very same beams, AC units, balconies, spires, overhangs, skybridges & trims as the standing tower.
+ const snap=(mesh,span,keepWholeAbove)=>{
+  if(!span||!a.parts.length)return
+  const topPart=a.parts[a.parts.length-1]
+  for(let i=span[0];i<span[1];i++){
+   mesh.getMatrixAt(i,partMatrix)
+   let e=partMatrix.elements,y=e[13],hh=e[5]*.5,sx=e[0],sy=e[5],sz=e[10]
+   if(keepWholeAbove&&y-hh>=b.h-.5){
+    let dy=y-topPart.cy,dx=e[12]-b.x,dz=e[14]-b.z
+    let local=new T.Matrix4().makeScale(sx,sy,sz)
+    local.setPosition(dx,dy,dz)
+    topPart.details.push({local})
+    topPart.radius=Math.max(topPart.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
+    continue
+   }
+   let matched=false
+   for(let s of a.parts){
+    let lo=Math.max(y-hh,s.lo),hi=Math.min(y+hh,s.hi)
+    if(hi<=lo)continue
+    matched=true
+    let local=new T.Matrix4().makeScale(sx,hi-lo,sz)
+    local.setPosition(e[12]-b.x,(hi+lo)*.5-s.cy,e[14]-b.z)
+    s.details.push({local})
+   }
+   if(keepWholeAbove&&!matched&&y+hh>a.parts[0].lo){
+    let dy=y-topPart.cy,dx=e[12]-b.x,dz=e[14]-b.z
+    let local=new T.Matrix4().makeScale(sx,sy,sz)
+    local.setPosition(dx,dy,dz)
+    topPart.details.push({local})
+    topPart.radius=Math.max(topPart.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
+   }
+  }
  }
- }
+ snap(ribs,facadeRanges.get(b.id),false)
+ snap(towers,towerRanges.get(b.id),true)
+ snap(trim,trimRanges.get(b.id),true)
  remnants.set(b.id,a)
 }
 function releaseGrip(){
