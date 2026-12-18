@@ -683,6 +683,196 @@ function updateLightning(){
 // Compensate for applying gravity before movement at 120 Hz.
 const jumpSpeed=Math.sqrt(2*31*100)+31/240
 let coasting=false,jumpsLeft=2
+// Each foot has its own planted world position, swing arc and landing clock.
+function makeCrawler(){
+ const tau=Math.PI*2,clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)}
+ const root=V(),legs=[],Y=V(0,1,0)
+ const dark=0x12151a,iron=0x38414a,lip=0x64696c,rust=0x82452c,red=0xff3511
+ const metal=new T.MeshStandardMaterial({roughness:.46,metalness:.18,fog:false})
+ metal.onBeforeCompile=s=>{
+  s.uniforms.dents={value:grit}
+  s.vertexShader='varying vec3 shell;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n shell=position;')
+  s.fragmentShader='varying vec3 shell;uniform sampler2D dents;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+   vec2 st=vec2(shell.x+shell.z,shell.y);
+   float wear=texture2D(dents,st*vec2(.24,.036)).r;
+   float pitting=texture2D(dents,st*1.3).r;
+   float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+   vec3 sky=vec3(.061,.096,.147);
+   outgoingLight=(outgoingLight+diffuseColor.rgb*.56+rim*sky)*(.53+.54*wear+.46*pitting);
+   outgoingLight+=sky*(.042+.16*smoothstep(120.,650.,length(vViewPosition)));
+   #include <opaque_fragment>`)
+ }
+ const glow=new T.ShaderMaterial({
+  vertexShader:`varying vec3 tint;varying float facing;
+   void main(){vec4 eye=modelViewMatrix*instanceMatrix*vec4(position,1.);
+   facing=abs(dot(normalize(mat3(modelViewMatrix*instanceMatrix)*normal),normalize(-eye.xyz)));
+   tint=instanceColor;gl_Position=projectionMatrix*eye;}`,
+  fragmentShader:`varying vec3 tint;varying float facing;
+   void main(){gl_FragColor=vec4(tint*(.38+.7*facing)+vec3(.36,.125,.035)*pow(facing,5.),1.);}`
+ })
+ const pools=[]
+ function pool(geometry,n,material=metal){
+  const m=new T.InstancedMesh(geometry,material,n)
+  m.frustumCulled=false;m.count=0;S.add(m);pools.push(m);return m
+ }
+ const plate=pool(box,3000),tube=pool(new T.CylinderGeometry(1,1,1,14),2200)
+ const guard=pool(new T.CylinderGeometry(.84,1,1,14),700)
+ const orb=pool(new T.SphereGeometry(1,24,14),50)
+ const lamp=pool(new T.CylinderGeometry(1,1,1,16),600,glow)
+ const lens=pool(new T.SphereGeometry(1,16,10),50,glow)
+ const talon=pool(new T.CylinderGeometry(.09,1,1,6),32)
+ const mat=new T.Matrix4(),color=new T.Color(),q=new T.Quaternion(),spin=new T.Quaternion()
+ const loc=V(),scale=V(),basis=new T.Matrix4(),axis=V(),right=V(),side=V()
+ // Local Y follows the spinal tangent. Transport the radial axis through bends.
+ function orient(d,r){
+  axis.copy(d).normalize()
+  right.copy(r).addScaledVector(axis,-r.dot(axis)).normalize()
+  side.crossVectors(right,axis)
+  q.setFromRotationMatrix(basis.makeBasis(right,axis,side))
+ }
+ let base=V()
+ function piece(m,c,x,y,z,w,h,d,angle=0){
+  loc.set(x,y,z).applyQuaternion(q).add(base)
+  spin.setFromAxisAngle(Y,angle).premultiply(q)
+  mat.compose(loc,spin,scale.set(w,h,d))
+  m.setMatrixAt(m.count,mat);m.setColorAt(m.count++,color.setHex(c))
+ }
+ let lastZ,slowTime
+ let attack=null,next,cycle=0,shake=-10,clock=0
+ const point=(i,z,x)=>V(x+(i%2?1:-1)*[158,273,213][i>>1],deckY,z+[162,333,535][i>>1])
+ function resetHunt(){
+  next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
+  lastZ=p.z;slowTime=0;root.set(0,260,p.z+450);legs.length=0
+  for(let i=0;i<6;i++){
+   let foot=point(i,p.z,p.x)
+   legs.push({foot,from:foot.clone(),goal:foot.clone(),start:-5,due:.22+((i*5)%6)*.55})
+  }
+ }
+ function thump(gain,pitch){
+  if(!sound||!rumble||mode!=='play')return
+  let src=sound.createBufferSource(),vol=sound.createGain(),filter=sound.createBiquadFilter(),now=sound.currentTime
+  src.buffer=rumble;src.playbackRate.value=pitch;filter.frequency.value=185
+  vol.gain.setValueAtTime(gain,now);vol.gain.exponentialRampToValueAtTime(.001,now+1.24)
+  src.connect(filter).connect(vol).connect(sound.destination);src.start(now,0,1.3)
+ }
+ function lock(){
+  const i=cycle++%2
+  attack={i,target:p.clone(),start:age,from:legs[i].foot.clone(),hit:false}
+  next=age+11+Math.random()*6
+  thump(.27,1.55)
+ }
+ function impact(a){
+  a.hit=true;shake=age
+  const hit=a.target
+  thump(.94,.74)
+  for(let i=0;i<14;i++)burst(hit.x+38*Math.sin(i*tau/14),hit.y,hit.z+38*Math.cos(i*tau/14),18)
+  let dirty=false
+  for(let b of blocks){
+   if(erased(b)||b.h<hit.y-9||Math.hypot(b.x-hit.x,b.z-hit.z)>49)continue
+   if(hook?.id===b.id)releaseGrip()
+   dead.add(b.id);exposed.delete(b.id);dirty=true
+   crumble(b,V(b.x-hit.x+.1,0,b.z-hit.z).normalize(),p.distanceTo(hit))
+  }
+  if(dirty)rebuild()
+  if(Math.hypot(p.x-hit.x,p.z-hit.z)<39.6&&p.y>=hit.y-8&&p.y<hit.y+140){
+   panel('lost');titleText.textContent='被碾碎'
+  }
+ }
+ function tick(dt){
+  clock=age
+  const pace=1-Math.exp(-dt*1.3)
+  root.x+=(p.x-root.x)*pace
+  // Accumulate a closing gap only when forward progress falls below 6 m/s.
+  const advance=Math.max(0,lastZ-p.z)
+  lastZ=p.z
+  slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/6))
+  const closing=ease((slowTime-1)/5)
+  root.z+=(p.z+450-177*closing-root.z)*pace
+  root.y+=(Math.max(236,p.y+72)-root.y)*pace
+  if(age>=next&&slowTime>=5.5)lock()
+  for(let i=0;i<6;i++){
+   let l=legs[i]
+   if(attack?.i===i){
+    const a=attack,u=age-a.start
+    l.foot.copy(a.from).lerp(a.target,ease(u/2.24))
+    l.foot.y+=310*ease(u/1.65)*(1-Math.pow(clamp((u-2.24)/.66),3))
+    if(u>=2.9&&!a.hit)impact(a)
+    if(u>=3.26){attack=null;l.due=age}
+    continue
+   }
+   if(age>=l.due){
+    l.start=age;l.due=age+3.3;l.from.copy(l.foot)
+    l.goal.copy(point(i,p.z-136*closing+22*Math.sin(age+i),p.x))
+    l.goal.x+=38*Math.cos(age*1.5+i)-(i<2?(i%2?1:-1)*66*closing:0)
+   }
+   let u=clamp((age-l.start)/1.38)
+   l.foot.copy(l.from).lerp(l.goal,ease(u))
+   l.foot.y+=Math.sin(Math.PI*u)*(129+26*Math.cos(i))
+   if(u===1&&age-l.start<1.38+dt){
+    thump(.13,.89)
+    const y=waterHeight(l.foot)
+    if(y>deckY)for(let k=0;k<7;k++)burst(l.foot.x+40*Math.cos(k*tau/7),y,l.foot.z+40*Math.sin(k*tau/7),20)
+   }
+  }
+ }
+ function limb(i,body){
+  const s=i%2?1:-1,row=i>>1,foot=legs[i].foot
+  let f=clock*2.1+i*2.37,w=Math.sin(f),strike=attack?.i===i
+  const end=foot.clone().add(V(0,54,0))
+  let a=body.clone().add(V(s*56,5,66*(row-1)))
+  let knee=V(foot.x+s*(67+29*w),Math.max(body.y+69+34*w,end.y+104),foot.z+41*Math.cos(f))
+  let spine=new T.CatmullRomCurve3([a,a.clone().add(V(s*(106+row*21),67+45*Math.cos(f),88*(row-1))),
+   a.clone().lerp(knee,.56).add(V(s*37,78+49*Math.sin(f+.8),0)),knee,
+   end.clone().add(V(s*(19+15*Math.sin(f)),93,27*Math.sin(f))),end])
+  spine.arcLengthDivisions=70
+  let n=Math.min(78,Math.ceil(spine.getLength()/23)),pts=spine.getSpacedPoints(n)
+  let r=V(0,0,1)
+  for(let j=0;j<n;j++){
+   let u=j/n,d=pts[j+1].clone().sub(pts[j]),h=d.length(),R=51-11*u
+   base=pts[j].clone().lerp(pts[j+1],.5);orient(d,r);r.copy(right)
+   piece(tube,dark,0,0,0,R*.87,h+13,R*.87)
+   piece(guard,j%5===0?iron:0x343b45,0,1,0,R,h*.8,R)
+   piece(tube,j%5===0?rust:lip,0,-h*.31,0,R*1.015,2.2,R*1.015)
+   for(let k=0;k<5;k++){
+    let ang=k*tau/5+u*1.9,x=Math.sin(ang)*R,z=Math.cos(ang)*R
+    piece(plate,k%2?iron:dark,x,0,z,10,h+3,6,ang)
+    if(j%4===0)piece(lamp,red,x*1.08,0,z*1.08,2.3,6,2.3)
+   }
+  }
+  base=end;orient(V(0,-1,0),V(1,0,0))
+  piece(tube,dark,0,5,0,43,39,43);piece(lamp,strike?0xff5511:0x932010,0,11,0,44,4,44)
+  for(let k=0;k<5;k++){
+   let a=k*tau/5
+   piece(talon,iron,Math.sin(a)*32,31,Math.cos(a)*32,12,56,12,a)
+  }
+ }
+ function render(){
+  if(mode==='intro')clock=time.value
+  for(let m of pools)m.count=0
+  const body=root.clone().add(V(13*Math.sin(clock*1.9),13*Math.cos(clock*3.8),0))
+  for(let i=0;i<6;i++)limb(i,body)
+  base=body;orient(V(0,0,-1),V(1,0,0))
+  piece(orb,dark,0,0,0,122,109,95)
+  for(let s of [-1,1]){
+   piece(orb,iron,s*68,22,26,54,76,60)
+   for(let k=0;k<6;k++)piece(plate,dark,s*66,93,6+k*7,53,9,4)
+   for(let k=0;k<3;k++)piece(lens,red,s*(33+16*k),104,-10-k*8,7,7,5)
+  }
+  piece(tube,iron,0,102,6,38,20,38)
+  piece(tube,dark,0,113,6,32,8,32)
+  for(let k=0;k<14;k++){
+   let a=k*tau/14
+   piece(plate,lip,34*Math.sin(a),113,6+34*Math.cos(a),6,6,5,a)
+   piece(lamp,red,27*Math.sin(a),118,6+27*Math.cos(a),1.6,2,1.6)
+  }
+  piece(lens,red,0,117,6,22,8,22)
+  piece(lens,0xffdb93,0,125,6,6,2,14)
+  for(let m of pools)finish(m)
+  let force=.021*Math.exp(-9*(age-shake))
+  C.rotation.x+=force*Math.sin(82*(age-shake))
+ }
+ return {reset:resetHunt,tick,render,get frontFeet(){return legs.slice(0,2).map(l=>l.foot.z)},get attack(){return attack},set next(t){next=t}}
+}
 const crawler=makeCrawler()
 function reset(){
  strikeFrames=0;strikeLight.value=0
@@ -1186,7 +1376,6 @@ function draw(t){
  g.strokeStyle='rgba(164,231,255,'+Math.random()*.38*speed+')';g.beginPath();g.moveTo(x*k,y*k);g.lineTo(x*(k+.4),y*(k+.4));g.stroke()}
  g.restore()}
  cable(t)
- crawler.warning()
  g.save();g.translate(W/2,H/2);g.strokeStyle='#dcffff';g.lineWidth=2;g.shadowColor='black';g.shadowBlur=4
  for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(7,0);g.lineTo(13,0);g.stroke()}
  g.fillStyle='#aaffff';g.fillRect(-1,-1,3,3);g.restore()
