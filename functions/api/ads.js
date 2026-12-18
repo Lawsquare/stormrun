@@ -75,18 +75,46 @@ async function handleGumroad(request,env){
  return reply({ok:true})
 }
 
-async function verifyAfdianOrder(env,outTradeNo){
+async function afdianQuery(env,payload){
  if(!env.AFDIAN_USER_ID||!env.AFDIAN_TOKEN)return null
- const ts=Math.floor(Date.now()/1000),params=JSON.stringify({out_trade_no:outTradeNo})
+ const ts=Math.floor(Date.now()/1000),params=JSON.stringify(payload)
  const sign=md5(env.AFDIAN_TOKEN+'params'+params+'ts'+ts+'user_id'+env.AFDIAN_USER_ID)
- const res=await fetch('https://afdian.com/api/open/query-order',{
+ const res=await fetch('https://ifdian.net/api/open/query-order',{
   method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({user_id:env.AFDIAN_USER_ID,params,ts,sign}),
   signal:AbortSignal.timeout(10000)
  })
  if(!res.ok)return null
  const j=await res.json()
- return j?.data?.list?.find(x=>x.out_trade_no===outTradeNo)||null
+ return j?.data?.list||null
+}
+async function verifyAfdianOrder(env,outTradeNo){
+ const list=await afdianQuery(env,{out_trade_no:outTradeNo})
+ return list?.find(x=>x.out_trade_no===outTradeNo)||null
+}
+async function applyAfdianOrder(db,src){
+ if(!src||Number(src.status)!==2||!src.out_trade_no)return false
+ const uuidMatch=(String(src.custom_order_id||'')+' '+String(src.remark||'')).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+ if(!uuidMatch)return false
+ const orderId=uuidMatch[0],receipt='af:'+src.out_trade_no
+ const o=await db.prepare('SELECT id,tier,state FROM orders WHERE id=?').bind(orderId).first()
+ if(!o||!['unpaid','pending','checkout'].includes(o.state))return false
+ const paidCny=Number(src.total_amount||0)
+ if(paidCny<(cnyMins[o.tier]??30))return false
+ const res=await db.prepare("UPDATE orders SET state='paid',paid=?,receipt=? WHERE id=? AND state IN ('unpaid','pending','checkout')").bind(Date.now(),receipt,o.id).run()
+ return !!res.meta.changes
+}
+let lastAfSync=0
+async function syncAfdianOrders(env,db,force=false){
+ if(!env.AFDIAN_USER_ID||!env.AFDIAN_TOKEN)return
+ const now=Date.now()
+ if(!force&&now-lastAfSync<5000)return
+ lastAfSync=now
+ try{
+  const list=await afdianQuery(env,{page:1,per_page:50})
+  if(!list)return
+  for(const src of list)await applyAfdianOrder(db,src)
+ }catch{}
 }
 
 async function handleAfdian(request,env){
@@ -95,17 +123,7 @@ async function handleAfdian(request,env){
  const ord=body?.data?.order
  if(!ord?.out_trade_no)return Response.json({ec:200,em:''})
  const verified=await verifyAfdianOrder(env,ord.out_trade_no)
- const src=verified||ord
- if(Number(src.status)!==2)return Response.json({ec:200,em:''})
- const uuidMatch=(String(src.custom_order_id||'')+' '+String(src.remark||'')).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
- if(!uuidMatch)return Response.json({ec:200,em:''})
- const orderId=uuidMatch[0],receipt='af:'+src.out_trade_no
- const db=env.ADS
- const o=await db.prepare('SELECT id,tier,state FROM orders WHERE id=?').bind(orderId).first()
- if(!o||!['unpaid','pending','checkout'].includes(o.state))return Response.json({ec:200,em:''})
- const paidCny=Number(src.total_amount||0)
- if(paidCny<(cnyMins[o.tier]||30))return Response.json({ec:200,em:''})
- await db.prepare("UPDATE orders SET state='paid',paid=?,receipt=? WHERE id=? AND state IN ('unpaid','pending','checkout')").bind(Date.now(),receipt,o.id).run()
+ await applyAfdianOrder(env.ADS,verified||ord)
  return Response.json({ec:200,em:''})
 }
 
@@ -205,12 +223,20 @@ export async function onRequest({request:r,env}){
   return reply({url})
  }
  if(action==='status'){
-  const row=await sql("SELECT id,name,tier,cents,state,paid,start,expires,note FROM orders WHERE id=? AND token=?",String(id),await digest(String(b.token))).first()
+  let row=await sql("SELECT id,name,tier,cents,state,paid,start,expires,note FROM orders WHERE id=? AND token=?",String(id),await digest(String(b.token))).first()
+  if(row&&['unpaid','pending','checkout'].includes(row.state)){
+   await syncAfdianOrders(env,db)
+   row=await sql("SELECT id,name,tier,cents,state,paid,start,expires,note FROM orders WHERE id=? AND token=?",String(id),await digest(String(b.token))).first()
+  }
   return row?reply(row):reply({},404)
  }
  if(await digest(r.headers.get('Authorization')||'')!==adminHash)return reply({},401)
- if(action==='queue')return reply((await db.prepare("SELECT id FROM orders WHERE state='paid' ORDER BY created DESC").all()).results)
+ if(action==='queue'){
+  await syncAfdianOrders(env,db)
+  return reply((await db.prepare("SELECT id FROM orders WHERE state='paid' ORDER BY created DESC").all()).results)
+ }
  if(action==='list'){
+  await syncAfdianOrders(env,db,true)
   await ensureStats()
   return reply((await db.prepare('SELECT orders.id,name,email,description,url,tier,cents,state,created,paid,start,expires,note,receipt,views,clicks FROM orders LEFT JOIN stats USING(id) ORDER BY created DESC').all()).results)
  }
