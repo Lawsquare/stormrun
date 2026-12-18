@@ -79,7 +79,7 @@ async function admin(){
   if(['pending','unpaid','checkout'].includes(o.state)){
    btn(box,'手动确认到账',()=>{const ref=prompt('确认已在爱发电 / Gumroad 收到款项后，输入唯一流水号或订单号：');if(ref)return run('pay',{ref:ref.trim()})},'alt')
   }
-  if(o.state==='paid')btn(box,'审核上线（30天）',()=>{if(box.querySelector('img')?.naturalWidth!==920)throw Error('请先点击“查看图片”确认素材');if(confirm('已核实素材、网址及展示授权，立即上线展示 30 天？'))return run('approve')})
+  if(o.state==='paid')btn(box,'审核上线（30天）',()=>{const img=box.querySelector('img'),ok=img&&((img.naturalWidth===920&&img.naturalHeight===430)||(img.naturalWidth===430&&img.naturalHeight===920));if(!ok)throw Error('请先点击“查看图片”确认素材');if(confirm('已核实素材、网址及展示授权，立即上线展示 30 天？'))return run('approve')})
   if(['pending','unpaid','checkout','paid','live'].includes(o.state))btn(box,o.state==='live'?'下架':'拒绝',()=>{const note=prompt('填写原因（买家可见）。已收款订单请在爱发电/Gumroad后台原路退款：');if(note)return run(o.state==='live'?'stop':'reject',{note})},'alt')
   if(o.state==='live'&&o.expires>Date.now())btn(box,'延长一天',()=>confirm('延长24小时？')&&run('extend'),'alt')
   if(o.paid&&['stopped','rejected'].includes(o.state))btn(box,'记录已退款',()=>confirm('确认已在爱发电/Gumroad完成退款？此按钮只做状态记录。')&&run('refund'),'alt')
@@ -127,7 +127,7 @@ if(params.has('admin')){
  const title=input(t('广告名称','Title'),'text',48),desc=input(t('一句话介绍','Short description'),'text',100),url=input(t('点击广告后打开的网址','Destination URL'),'url',350)
  url.placeholder='https://example.com';url.pattern='https://.+'
  const file=input(t('上传图片并预览','Upload and preview'),'file',1000);file.accept='image/jpeg,image/png'
- add(f,'p',t('建议使用 920 × 430 像素横图。支持 JPG、PNG，最大 5 MB。图片会按原比例完整展示。','Use a 920 × 430 landscape image. JPG or PNG, up to 5 MB. The preview preserves your full image.'))
+ add(f,'p',t('最优尺寸：横版广告位推荐 920 × 430 像素（约 2.1 : 1），竖版广告位推荐 430 × 920 像素（约 1 : 2.1）。支持 JPG、PNG，最大 5 MB。系统会自动识别横图/竖图并仅投放到对应朝向的广告位，绝不拉伸变形。','Optimal sizes: 920 × 430 px (~2.1:1) for horizontal billboards, or 430 × 920 px (~1:2.1) for vertical billboards. JPG or PNG up to 5 MB. Orientation is auto-detected and matched to billboards of the same orientation with zero stretching.'))
  const canvas=add(f,'canvas','');canvas.width=920;canvas.height=430;canvas.hidden=true;canvas.style.display='none'
  let image=''
  file.onchange=async()=>{
@@ -135,11 +135,15 @@ if(params.has('admin')){
   try{
    const src=file.files[0];if(!src||src.size>5242880||!file.accept.split(',').includes(src.type))throw Error()
    const im=await createImageBitmap(src);if(src!==file.files[0])return
-   const c=canvas.getContext('2d'),scale=Math.min(920/im.width,430/im.height),w=im.width*scale,h=im.height*scale
-   c.fillStyle='#09101a';c.fillRect(0,0,920,430);c.drawImage(im,(920-w)/2,(430-h)/2,w,h);im.close()
+   const vert=im.height>im.width
+   const cw=vert?430:920,ch=vert?920:430
+   canvas.width=cw;canvas.height=ch
+   canvas.style.maxWidth=vert?'280px':'540px'
+   const c=canvas.getContext('2d'),scale=Math.min(cw/im.width,ch/im.height),w=im.width*scale,h=im.height*scale
+   c.fillStyle='#09101a';c.fillRect(0,0,cw,ch);c.drawImage(im,(cw-w)/2,(ch-h)/2,w,h);im.close()
    canvas.hidden=false;canvas.style.display='block'
    for(let q=.92;q>.2;q-=.1){image=canvas.toDataURL('image/jpeg',q).split(',')[1];if(image.length<=245000)break}
-   msg.textContent=''
+   msg.textContent=vert?t('已识别为竖版素材（430 × 920），将仅投放到竖版广告位。','Detected portrait artwork (430 × 920) — will only appear on vertical billboards.'):t('已识别为横版素材（920 × 430），将仅投放到横版广告位。','Detected landscape artwork (920 × 430) — will only appear on horizontal billboards.')
   }catch{msg.textContent=t('请更换图片','Choose another image')}
  }
  add(f,'h2',t('03　联系邮箱与付款说明','03　Contact & payment'))

@@ -184,11 +184,11 @@ export async function onRequest({request:r,env}){
   if(![name,description,email,url,image].every(x=>typeof x==='string')||!name.trim()||name.length>48||description.length>100||email.length>160||!/^\S+@[^@\s]+\.\w+$/.test(email)||!Number.isInteger(tier)||!prices[tier]||!b.rights)return reply({},400)
   if(url&&(tier<2||url.length>350||!URL.canParse(url)||new URL(url).protocol!=='https:'||new URL(url).username))return reply({},400)
   if(!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)||image.length%4||image.length>245000)return reply({},400)
-  // Only accept baseline JPEGs at the fixed canvas dimensions.
+  // Only accept baseline JPEGs at the fixed landscape (920x430) or portrait (430x920) dimensions.
   const bytes=atob(image),n=i=>bytes.charCodeAt(i)*256+bytes.charCodeAt(i+1)
   let valid=false
   for(let i=2;i+9<bytes.length&&bytes.charCodeAt(i)===255;){
-   if(n(i)===0xffc0){valid=n(i+5)===430&&n(i+7)===920;break}
+   if(n(i)===0xffc0){const ih=n(i+5),iw=n(i+7);valid=(iw===920&&ih===430)||(iw===430&&ih===920);break}
    if(n(i)===0xffda||n(i+2)<2)break
    i+=2+n(i+2)
   }
