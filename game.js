@@ -724,65 +724,48 @@ function makeAmbience(ctx){
  return {update,stepMetal,fade}
 }
 function makeSfx(ctx){
- const hz=ctx.sampleRate,nLen=Math.floor(hz*1.5)
- const nBuf=ctx.createBuffer(1,nLen,hz),nd=nBuf.getChannelData(0)
- for(let i=0;i<nLen;i++)nd[i]=Math.random()*2-1
  const master=ctx.createGain(),comp=ctx.createDynamicsCompressor()
- master.gain.value=1.05
- comp.threshold.value=-10;comp.ratio.value=4;comp.knee.value=6;comp.attack.value=.003;comp.release.value=.15
+ master.gain.value=1.0
+ comp.threshold.value=-8;comp.ratio.value=4;comp.knee.value=6;comp.attack.value=.003;comp.release.value=.15
  master.connect(comp).connect(ctx.destination)
- // Persistent low-cost loop for grapple reel + high-speed wind rush
- const zipSrc=ctx.createBufferSource();zipSrc.buffer=nBuf;zipSrc.loop=true
- const reelF=ctx.createBiquadFilter();reelF.type='bandpass';reelF.frequency.value=1200;reelF.Q.value=4.5
- const reelG=ctx.createGain();reelG.gain.value=0
- const windF=ctx.createBiquadFilter();windF.type='bandpass';windF.frequency.value=620;windF.Q.value=1.1
- const windG=ctx.createGain();windG.gain.value=0
- zipSrc.connect(reelF).connect(reelG).connect(master)
- zipSrc.connect(windF).connect(windG).connect(master)
- zipSrc.start()
- function burst(freq0,freq1,q,dur,vol,type='bandpass'){
-  const t=ctx.currentTime,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain()
-  s.buffer=nBuf;s.loop=true
-  f.type=type;f.Q.value=q;f.frequency.setValueAtTime(freq0,t);f.frequency.exponentialRampToValueAtTime(freq1,t+dur)
-  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
-  s.connect(f).connect(g).connect(master);s.start(t,Math.random());s.stop(t+dur+.02)
+ const bufs={}
+ const zipGain=ctx.createGain();zipGain.gain.value=0;zipGain.connect(master)
+ let zipSrc=null
+ async function load(name){
+  try{
+   let arr
+   if(window.__SFX_B64__?.[name]){
+    const bin=atob(window.__SFX_B64__[name]),u8=new Uint8Array(bin.length)
+    for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i)
+    arr=u8.buffer
+   }else{
+    const res=await fetch('sfx/'+name+'.wav')
+    if(!res.ok)return
+    arr=await res.arrayBuffer()
+   }
+   bufs[name]=await ctx.decodeAudioData(arr)
+   if(name==='zip'&&!zipSrc){
+    zipSrc=ctx.createBufferSource();zipSrc.buffer=bufs.zip;zipSrc.loop=true
+    zipSrc.connect(zipGain);zipSrc.start()
+   }
+  }catch{}
  }
- function tone(freq0,freq1,dur,vol,type='sine'){
-  const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain()
-  o.type=type;o.frequency.setValueAtTime(freq0,t);o.frequency.exponentialRampToValueAtTime(freq1,t+dur)
-  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
-  o.connect(g).connect(master);o.start(t);o.stop(t+dur+.02)
+ load('fire');load('zip');load('jump')
+ function play(name,vol,rate){
+  const b=bufs[name];if(!b)return
+  const s=ctx.createBufferSource(),g=ctx.createGain()
+  s.buffer=b;s.playbackRate.value=rate
+  g.gain.value=vol
+  s.connect(g).connect(master);s.start()
  }
  return {
-  fire(){
-   tone(310,62,.11,.78,'triangle')
-   tone(1120,360,.09,.34,'sawtooth')
-   burst(3000,950,1.8,.18,.68)
-  },
-  hit(){
-   tone(1760,1260,.12,.28,'triangle')
-   tone(2640,1960,.09,.16,'sine')
-   tone(150,48,.11,.52,'sine')
-   burst(1900,640,1.6,.1,.34)
-  },
-  jump(air){
-   if(air){
-    tone(165,440,.17,.36,'sine')
-    burst(720,2200,1.8,.19,.32)
-   }else{
-    tone(105,255,.18,.46,'sine')
-    burst(380,1280,1.4,.21,.36)
-   }
-  },
+  fire(){play('fire',1.15,.96+Math.random()*.08)},
+  jump(air){play('jump',air?.75:.88,(air?1.12:.95)+Math.random()*.06)},
   zip(level){
-   const t=ctx.currentTime
-   const active=level>.01
-   const reelVol=active?(level>.6?.28*level:.18):0
-   const windVol=active&&level>.6?.32*level:0
-   reelF.frequency.setTargetAtTime(level>.6?1350+620*level:2100,t,.04)
-   windF.frequency.setTargetAtTime(520+540*level,t,.05)
-   reelG.gain.setTargetAtTime(reelVol,t,active?.03:.06)
-   windG.gain.setTargetAtTime(windVol,t,active?.04:.07)
+   const t=ctx.currentTime,active=level>.01
+   const vol=active?(level>.6?.72*level:.28):0
+   zipGain.gain.setTargetAtTime(vol,t,active?.035:.06)
+   if(zipSrc)zipSrc.playbackRate.setTargetAtTime(level>.6?(level>1.1?1.16:1.0):1.15,t,.05)
   }
  }
 }
@@ -1566,7 +1549,6 @@ function shoot(dt){
  if(hit){
  pos.copy(hit.q);hook.hit=true;hook.id=hit.id;hook.tile=hit.tile;pos.y=Math.max(1.8,pos.y)
  jumpsLeft=2
- sfx?.hit()
  }
  else pos.addScaledVector(dir,range)
 }
