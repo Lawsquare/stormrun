@@ -497,7 +497,7 @@ function weather(mat,glass){
  ${glass?`solid=normal.x<-.5?blank2:normal.x>.5?blank3:normal.z<0.?blank0:blank1;
  bayCoord=((abs(normal.x)>.5?position.z:position.x)+.5)*8.;`:''}
  wp=(instanceMatrix*vec4(position,1.)).xyz;wn=normal;
- extent=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);`)
+ extent=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));`)
  s.fragmentShader=vars+'uniform sampler2D grain;\n'+castConcrete+s.fragmentShader.replace('#include <map_fragment>',`
  vec2 xy=abs(wn.y)>.5?wp.xz:vec2(wp.x+wp.z,wp.y);
  vec2 relief=castSurface(xy);
@@ -1431,7 +1431,6 @@ function makeCrawler(){
   let dirty=false
   for(let b of blocks){
    if(erased(b)||b.h<hit.y-9||Math.hypot(b.x-hit.x,b.z-hit.z)>49)continue
-   if(hook?.id===b.id)releaseGrip()
    dead.add(b.id);exposed.delete(b.id);dirty=true
    crumble(b,V(b.x-hit.x+.1,0,b.z-hit.z).normalize(),p.distanceTo(hit))
   }
@@ -1667,54 +1666,71 @@ const shadowMat=new T.ShaderMaterial({
  }`
 })
 const cores=batch(shadowMat,3800),fallingFacade=batch(shadowMat,155000)
+const solidTowers=batch([wall,wall,roof,wall,wall,wall],2500),solidRibs=batch(ribs.material,45000),solidTrim=batch(new T.MeshBasicMaterial(),2500)
+solidTowers.count=solidRibs.count=solidTrim.count=0
 bits.material=shadowMat
 for(let m of [cores,fallingFacade,bits]){
  m.layers.set(1);m.setColorAt(0,new T.Color(0));m.count=0
 }
-const fadeInk=new T.Color()
-function collapseOpacity(t){return .84*(1-T.MathUtils.smoothstep(t,0,3.6))}
-const partMatrix=new T.Matrix4(),pieceMatrix=new T.Matrix4()
+const fadeInk=new T.Color(),solidDelay=2.0,fadeEnd=4.8
+function collapseOpacity(t){return t<solidDelay?0:.84*(1-T.MathUtils.smoothstep(t,solidDelay,fadeEnd))}
+const partMatrix=new T.Matrix4(),pieceMatrix=new T.Matrix4(),invMatrix=new T.Matrix4(),localRay=new T.Ray(),localBox=new T.Box3(),tmpV=V()
 function poseBand(a,s,t){
- // All sections initially rotate around the same point at the base.
+ // Whole building tilts cleanly along the surge and sinks smoothly down through the ground (no shattering).
  let h=s.cy-deckY
- let free=Math.max(0,t-s.detach),bound=t-free
- let theta=a.rate*bound*bound
- let lateral=h*Math.sin(theta)+free*(2*a.rate*bound*h*Math.cos(theta)+s.kick)
- let y=deckY+h*Math.cos(theta)-free*2*a.rate*bound*h*Math.sin(theta)-9.8*free*free
- let rot=theta+free*(2*a.rate*bound+s.spin)
+ let rot=Math.min(1.18,a.rate*t*t)
+ let sink=5.2*t*t
+ let lateral=h*Math.sin(rot)
+ let y=deckY+h*Math.cos(rot)-sink
  let center=V(a.b.x,y,a.b.z).addScaledVector(a.dir,lateral)
- center.addScaledVector(a.axis,free*s.drift)
  s.rot=rot
- s.matrix.makeRotationAxis(a.axis,rot).multiply(pieceMatrix.makeRotationY(free*s.twist))
+ s.matrix.makeRotationAxis(a.axis,rot)
  s.matrix.setPosition(center)
  s.center.copy(center)
 }
 function renderFailures(){
- cores.count=fallingFacade.count=0
+ cores.count=fallingFacade.count=solidTowers.count=solidRibs.count=solidTrim.count=0
  for(let [id,a] of remnants){
  let t=age-a.start,b=a.b,remaining=false
+ let isSolid=t<solidDelay
  fadeInk.setScalar(collapseOpacity(t))
  for(let s of a.parts){
  poseBand(a,s,t)
  let x=s.center.x,y=s.center.y,z=s.center.z
- if(y+s.radius<72)continue
+ if(y+s.radius<60||t>=fadeEnd)continue
  remaining=true
- if(t>=3.6)continue
- cores.setColorAt(cores.count,fadeInk)
- partMatrix.copy(s.matrix).scale(s.size)
- cores.setMatrixAt(cores.count++,partMatrix)
- for(let detail of s.details){
- if(fallingFacade.count>=155000)break
- partMatrix.multiplyMatrices(s.matrix,detail.local)
- fallingFacade.setMatrixAt(fallingFacade.count,partMatrix)
- fallingFacade.setColorAt(fallingFacade.count++,fadeInk)
- }
- if(!s.burst&&t>s.detach){
- s.burst=true
- for(let i=0;i<8;i++){
- let pos=V((i%3-1)*b.w*.47,(s.hi-s.lo)*.45,(Math.floor(i/3)-1)*b.d*.47).applyMatrix4(s.matrix)
- spray(pos.x,pos.y,pos.z,a.dir,age,3,a.start)
- }
+ if(isSolid){
+  if(solidTowers.count<2495){
+   partMatrix.copy(s.matrix).scale(s.size)
+   solidTowers.setMatrixAt(solidTowers.count++,partMatrix)
+  }
+  for(let detail of s.towerDetails){
+   if(solidTowers.count>=2495)break
+   partMatrix.multiplyMatrices(s.matrix,detail.local)
+   solidTowers.setMatrixAt(solidTowers.count++,partMatrix)
+  }
+  for(let detail of s.ribDetails){
+   if(solidRibs.count>=44990)break
+   partMatrix.multiplyMatrices(s.matrix,detail.local)
+   solidRibs.setMatrixAt(solidRibs.count,partMatrix)
+   solidRibs.setColorAt(solidRibs.count++,detail.color)
+  }
+  for(let detail of s.trimDetails){
+   if(solidTrim.count>=2495)break
+   partMatrix.multiplyMatrices(s.matrix,detail.local)
+   solidTrim.setMatrixAt(solidTrim.count,partMatrix)
+   solidTrim.setColorAt(solidTrim.count++,detail.color)
+  }
+ }else{
+  cores.setColorAt(cores.count,fadeInk)
+  partMatrix.copy(s.matrix).scale(s.size)
+  cores.setMatrixAt(cores.count++,partMatrix)
+  for(let detail of s.details){
+  if(fallingFacade.count>=155000)break
+  partMatrix.multiplyMatrices(s.matrix,detail.local)
+  fallingFacade.setMatrixAt(fallingFacade.count,partMatrix)
+  fallingFacade.setColorAt(fallingFacade.count++,fadeInk)
+  }
  }
  if(!s.hit&&t>.15&&y-s.size.y*.5<=waterHeight(s.center)){
  s.hit=true
@@ -1723,10 +1739,10 @@ function renderFailures(){
  }
  if(!remaining)remnants.delete(id)
  }
- finish(cores);finish(fallingFacade)
+ finish(cores);finish(fallingFacade);finish(solidTowers);finish(solidRibs);finish(solidTrim)
 }
 function brokenRoof(a,x,z,t){
- if(t>=3.6)return -Infinity
+ if(t>=solidDelay)return -Infinity
  let s=a.parts[a.parts.length-1]
  poseBand(a,s,t)
  if(s.rot>1.02)return -Infinity
@@ -1859,53 +1875,40 @@ function spray(x,y,z,dir,start,n,collapseStart){
 }
 function crumble(b,dir,distance){
  let axis=V(dir.z,0,-dir.x).normalize()
- let a={b,axis,dir:dir.clone().normalize(),start:age,rate:.069+.022*hash(b.i,b.j,18),parts:[]}
- let floors=Math.max(1,Math.round(b.h/3.75)),fh=b.h/floors
- let base=Math.max(0,Math.floor((deckY-15)/fh)),n=Math.max(2,Math.ceil((floors-base)/(distance<210?4:8)))
- n=Math.min(n,floors-base)
- for(let k=0;k<n;k++){
- let lo=fh*(base+Math.round((floors-base)*k/n)),hi=fh*(base+Math.round((floors-base)*(k+1)/n))
- let size=V(b.w,hi-lo,b.d)
- a.parts.push({lo,hi,cy:(lo+hi)/2,size,radius:size.length()*.5,center:V(),matrix:new T.Matrix4(),
- detach:.79+.64*k/n,spin:(hash(k,b.i,b.j)-.33)*.6,twist:(hash(k,b.j,75)-.5)*.43,
- kick:(hash(k,b.i,33)-.4)*7,drift:(hash(b.j,k,61)-.5)*7,details:[]})
- }
- // Snapshot the very same beams, AC units, balconies, spires, overhangs, skybridges & trims as the standing tower.
- const snap=(mesh,span,keepWholeAbove)=>{
-  if(!span||!a.parts.length)return
-  const topPart=a.parts[a.parts.length-1]
+ let a={b,axis,dir:dir.clone().normalize(),start:age,rate:.062+.022*hash(b.i,b.j,18),parts:[]}
+ let size=V(b.w,b.h,b.d),cy=b.h*.5
+ let s={lo:0,hi:b.h,cy,size,radius:size.length()*.5,center:V(b.x,cy,b.z),matrix:new T.Matrix4(),
+  rot:0,details:[],towerDetails:[],ribDetails:[],trimDetails:[]}
+ poseBand(a,s,0)
+ a.parts.push(s)
+ // Snapshot the whole intact building (main tower, extensions, facade ribs, trim) as one rigid sinking body.
+ const snapWhole=(mesh,span,targetList,hasColor)=>{
+  if(!span)return
   for(let i=span[0];i<span[1];i++){
    mesh.getMatrixAt(i,partMatrix)
-   let e=partMatrix.elements,y=e[13],hh=e[5]*.5,sx=e[0],sy=e[5],sz=e[10]
-   if(keepWholeAbove&&y-hh>=b.h-.5){
-    let dy=y-topPart.cy,dx=e[12]-b.x,dz=e[14]-b.z
-    let local=new T.Matrix4().makeScale(sx,sy,sz)
-    local.setPosition(dx,dy,dz)
-    topPart.details.push({local})
-    topPart.radius=Math.max(topPart.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
-    continue
-   }
-   let matched=false
-   for(let s of a.parts){
-    let lo=Math.max(y-hh,s.lo),hi=Math.min(y+hh,s.hi)
-    if(hi<=lo)continue
-    matched=true
-    let local=new T.Matrix4().makeScale(sx,hi-lo,sz)
-    local.setPosition(e[12]-b.x,(hi+lo)*.5-s.cy,e[14]-b.z)
-    s.details.push({local})
-   }
-   if(keepWholeAbove&&!matched&&y+hh>a.parts[0].lo){
-    let dy=y-topPart.cy,dx=e[12]-b.x,dz=e[14]-b.z
-    let local=new T.Matrix4().makeScale(sx,sy,sz)
-    local.setPosition(dx,dy,dz)
-    topPart.details.push({local})
-    topPart.radius=Math.max(topPart.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
+   let e=partMatrix.elements,dx=e[12]-b.x,dy=e[13]-cy,dz=e[14]-b.z
+   let sx=e[0],sy=e[5],sz=e[10]
+   let local=new T.Matrix4().makeScale(sx,sy,sz)
+   local.setPosition(dx,dy,dz)
+   s.radius=Math.max(s.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
+   s.details.push({local})
+   if(hasColor){
+    let col=new T.Color(0xffffff)
+    if(mesh.instanceColor)mesh.getColorAt(i,col)
+    targetList.push({local,color:col})
+   }else{
+    targetList.push({local,box:new T.Box3().setFromCenterAndSize(V(dx,dy,dz),V(sx,sy,sz))})
    }
   }
  }
- snap(ribs,facadeRanges.get(b.id),false)
- snap(towers,towerRanges.get(b.id),true)
- snap(trim,trimRanges.get(b.id),true)
+ snapWhole(ribs,facadeRanges.get(b.id),s.ribDetails,true)
+ snapWhole(towers,towerRanges.get(b.id),s.towerDetails,false)
+ snapWhole(trim,trimRanges.get(b.id),s.trimDetails,true)
+ // If the player's hook is currently anchored on this building, preserve it as a local attachment point.
+ if(hook?.hit&&hook.id===b.id&&!hook.localPos){
+  invMatrix.copy(s.matrix).invert()
+  hook.localPos=hook.pos.clone().applyMatrix4(invMatrix)
+ }
  remnants.set(b.id,a)
 }
 function releaseGrip(){
@@ -1946,13 +1949,12 @@ function erode(){
  if(!exposed.has(b.id))exposed.set(b.id,age)
  let elapsed=age-exposed.get(b.id)
  if(elapsed<3.2+hash(b.i,b.j,29)*2.2)continue
- if(hook?.id===b.id)releaseGrip()
  dead.add(b.id);exposed.delete(b.id);dirty=true
  let distance=Math.hypot(b.z-p.z,b.x-p.x)
  if(distance<475&&b.h>deckY){
  let dir=currentAt(b)
  crumble(b,dir,distance)
- }
+ }else if(hook?.id===b.id)releaseGrip()
  }
  if(dirty)rebuild()
  particles=particles.filter(q=>age<q.birth+q.life)
@@ -1995,9 +1997,31 @@ function shoot(dt){
  test(ray.intersectBox(o.b,V()),o.id)
  for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id)
  }}
+ // Allow grappling onto tilting buildings during their first 2 seconds while still solid.
+ for(let a of remnants.values()){
+  let t=age-a.start
+  if(t>=solidDelay)continue
+  let s=a.parts[0];poseBand(a,s,t)
+  if(pos.distanceTo(s.center)>s.radius+range)continue
+  invMatrix.copy(s.matrix).invert()
+  localRay.copy(ray).applyMatrix4(invMatrix)
+  localBox.setFromCenterAndSize(tmpV.set(0,0,0),s.size)
+  let q=localRay.intersectBox(localBox,V())
+  if(q){
+   let wq=q.clone().applyMatrix4(s.matrix)
+   if(wq.distanceTo(pos)<=nearest){nearest=wq.distanceTo(pos);hit={q:wq,id:a.b.id,tile:null,localPos:q}}
+  }
+  for(let td of s.towerDetails){
+   let q2=localRay.intersectBox(td.box,V())
+   if(q2){
+    let wq2=q2.clone().applyMatrix4(s.matrix)
+    if(wq2.distanceTo(pos)<=nearest){nearest=wq2.distanceTo(pos);hit={q:wq2,id:a.b.id,tile:null,localPos:q2}}
+   }
+  }
+ }
 
  if(hit){
- pos.copy(hit.q);hook.hit=true;hook.id=hit.id;hook.tile=hit.tile;pos.y=Math.max(1.8,pos.y)
+ pos.copy(hit.q);hook.hit=true;hook.id=hit.id;hook.tile=hit.tile;hook.localPos=hit.localPos||null;pos.y=Math.max(1.8,pos.y)
  jumpsLeft=2
  }
  else pos.addScaledVector(dir,range)
@@ -2009,7 +2033,15 @@ function step(dt){
  crawler.tick(dt)
  if(mode!=='play'||crawler.captive)return
  if(hook&&!hook.hit)shoot(dt)
- if(hook&&(dead.has(hook.id)||(hook.tile&&!intact(hook.tile))))releaseGrip()
+ if(hook){
+  let rem=remnants.get(hook.id)
+  if(rem&&age-rem.start<solidDelay&&hook.localPos){
+   let s=rem.parts[0];poseBand(rem,s,age-rem.start)
+   hook.pos.copy(hook.localPos).applyMatrix4(s.matrix)
+  }else if(dead.has(hook.id)||(hook.tile&&!intact(hook.tile))){
+   releaseGrip()
+  }
+ }
  checkFlood()
  if(mode!=='play')return
  let pull=hook?.hit,old=p.clone()
@@ -2070,6 +2102,27 @@ function step(dt){
  else p[k]=old[k]
  vel[k]=0
  }}
+ // Solid OBB collision against tilting buildings during their first 2 seconds before fading.
+ for(let a of remnants.values()){
+  let t=age-a.start
+  if(t>=solidDelay)continue
+  let s=a.parts[0];poseBand(a,s,t)
+  if(p.distanceToSquared(s.center)>(s.radius+4)*(s.radius+4))continue
+  invMatrix.copy(s.matrix).invert()
+  tmpV.copy(p).applyMatrix4(invMatrix)
+  let hw=s.size.x*.5+.56,hd=s.size.z*.5+.56,hy=s.size.y*.5
+  if(Math.abs(tmpV.x)<hw&&Math.abs(tmpV.z)<hd&&tmpV.y<hy+1.75&&tmpV.y>-hy-.5){
+   let dx=hw-Math.abs(tmpV.x),dz=hd-Math.abs(tmpV.z),dy=(hy+1.78)-tmpV.y
+   if(dy<=dx&&dy<=dz){
+    tmpV.y=hy+1.8;if(vel.y<0)vel.y=0
+   }else if(dx<dz){
+    tmpV.x=tmpV.x<0?-hw:hw;vel.x=0
+   }else{
+    tmpV.z=tmpV.z<0?-hd:hd;vel.z=0
+   }
+   p.copy(tmpV).applyMatrix4(s.matrix)
+  }
+ }
  if(pull&&p.distanceTo(hook.pos)<=Math.max(hook.stop+.02,vel.y===0?1.86:0)){
  hook=null;hover=1.55
  // Arrival launches the first jump. Hover begins at its apex.
