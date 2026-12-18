@@ -120,57 +120,110 @@ function building(i,j){
  let phase=((dist%20)/20)+Math.sin(i*.27+j*.11)*.04
  let u=Math.abs(((phase%1)+1)%1-.55)
  let cbd=1-T.MathUtils.smoothstep(u,.11,.27)
+ const empty=()=>({i,j,x:i*55,z:j*55,w:0,h:0,d:0,type:'empty',cbd,id:i+','+j,b:new T.Box3()})
+ const nearSpawn=Math.abs(i)<=2&&j>=-3&&j<=3
+ // Macro-block 4x4 grid for 8-9x mega-blocks & 3-block-long horizontal/vertical slabs
+ let mi=Math.floor(i/4),mj=Math.floor(j/4),li=i-mi*4,lj=j-mj*4
+ if(!nearSpawn&&!(mi===0&&(mj===0||mj===-1))){
+  let macro=hash(mi,mj,201)
+  if(macro<.22){
+   // Mega-complex: 8 to 9 blocks fused into one colossal wide building!
+   let shape=hash(mi,mj,202)
+   if(shape<.55){
+    // 3x3 fused mega-block (9 blocks combined, ~135m x 135m)
+    if(li<3&&lj<3){
+     if(li!==1||lj!==1)return empty()
+     let w=128+hash(mi,mj,203)*24,d=128+hash(mi,mj,204)*24
+     let h=cbd>.45?135+hash(mi,mj,205)*65:108+hash(mi,mj,205)*42
+     let x=i*55,z=j*55
+     return {i,j,x,z,w,h,d,type:'mega',cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+    }
+   }else{
+    // 2x4 or 4x2 fused mega-block (8 blocks combined, ~92m x 185m)
+    let alongZ=shape<.78
+    let inFoot=alongZ?(li<2):(lj<2)
+    if(inFoot){
+     let isCenter=alongZ?(li===0&&lj===1):(li===1&&lj===0)
+     if(!isCenter)return empty()
+     let w=alongZ?86+hash(mi,mj,203)*16:176+hash(mi,mj,203)*22
+     let d=alongZ?176+hash(mi,mj,204)*22:86+hash(mi,mj,204)*16
+     let h=cbd>.45?128+hash(mi,mj,205)*62:102+hash(mi,mj,205)*38
+     let x=(i+(alongZ?.5:1))*55,z=(j+(alongZ?1:.5))*55
+     return {i,j,x,z,w,h,d,type:'mega',cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+    }
+   }
+  }else if(macro<.68){
+   // Long horizontal (3x1) or vertical (1x3) slab building (~118-142m long!)
+   let horiz=hash(mi,mj,206)<.5
+   if(horiz&&lj===1&&li<3){
+    if(li!==1)return empty()
+    let w=118+hash(mi,mj,207)*24,d=17+hash(mi,mj,208)*9
+    let h=cbd>.45?122+hash(mi,mj,209)*66:94+hash(mi,mj,209)*28
+    let x=i*55,z=j*55
+    return {i,j,x,z,w,h,d,type:'long',cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+   }
+   if(!horiz&&li===1&&lj<3){
+    if(lj!==1)return empty()
+    let w=17+hash(mi,mj,207)*9,d=118+hash(mi,mj,208)*24
+    let h=cbd>.45?122+hash(mi,mj,209)*66:94+hash(mi,mj,209)*28
+    let x=i*55,z=j*55
+    return {i,j,x,z,w,h,d,type:'long',cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
+   }
+  }
+ }
+ // Wider streets & spacing: smaller regular footprints (~14-28m inside 55m cells -> 27-41m gaps!)
  let arch=hash(i,j,5),type='shop',w,d,h
  if(hash(i,j,55)<cbd){
-  // Dense Skyscraper CBD zone (tall & dramatic like previous skyline)
-  if(arch<.14){
-   type='spire';w=11+hash(i,j,1)*5.5;d=11+hash(i,j,2)*5.5;h=185+hash(i,j,3)*120
-  }else if(arch<.28){
-   type='trade';w=43+hash(i,j,1)*7;d=43+hash(i,j,2)*7;h=126+hash(i,j,3)*64
-  }else if(arch<.42){
+  // Dense Skyscraper CBD zone
+  if(arch<.16){
+   type='spire';w=11+hash(i,j,1)*5;d=11+hash(i,j,2)*5;h=185+hash(i,j,3)*115
+  }else if(arch<.32){
+   type='trade';w=28+hash(i,j,1)*8;d=28+hash(i,j,2)*8;h=128+hash(i,j,3)*64
+  }else if(arch<.50){
    type='hotel'
    let rot=hash(i,j,6)>.5
-   w=rot?42+hash(i,j,1)*7:16+hash(i,j,1)*6
-   d=rot?16+hash(i,j,2)*6:42+hash(i,j,2)*7
-   h=136+hash(i,j,3)*88
-  }else if(arch<.56){
-   type='cantilever';w=15+hash(i,j,1)*6;d=15+hash(i,j,2)*6;h=135+hash(i,j,3)*88
-  }else if(arch<.69){
-   type='ziggurat';w=44+hash(i,j,1)*6;d=44+hash(i,j,2)*6;h=116+hash(i,j,3)*38
-  }else if(arch<.81){
-   type='hollow';w=44+hash(i,j,1)*6;d=24+hash(i,j,2)*12;h=90+hash(i,j,3)*8
+   w=rot?32+hash(i,j,1)*7:14+hash(i,j,1)*5
+   d=rot?14+hash(i,j,2)*5:32+hash(i,j,2)*7
+   h=136+hash(i,j,3)*85
+  }else if(arch<.52){
+   // Greatly reduced top-heavy cantilevers (only 2%)
+   type='cantilever';w=14+hash(i,j,1)*5;d=14+hash(i,j,2)*5;h=132+hash(i,j,3)*76
+  }else if(arch<.67){
+   type='ziggurat';w=29+hash(i,j,1)*7;d=29+hash(i,j,2)*7;h=116+hash(i,j,3)*38
+  }else if(arch<.80){
+   type='hollow';w=32+hash(i,j,1)*6;d=18+hash(i,j,2)*8;h=90+hash(i,j,3)*8
   }else if(arch<.91){
-   type='terrace';w=40+hash(i,j,1)*8;d=36+hash(i,j,2)*10;h=106+hash(i,j,3)*24
+   type='terrace';w=28+hash(i,j,1)*7;d=24+hash(i,j,2)*8;h=106+hash(i,j,3)*24
   }else{
    type='cathedral'
    let rot=hash(i,j,6)>.5
-   w=rot?34+hash(i,j,1)*6:22+hash(i,j,1)*5
-   d=rot?22+hash(i,j,2)*5:34+hash(i,j,2)*6
-   h=112+hash(i,j,3)*28
+   w=rot?26+hash(i,j,1)*6:18+hash(i,j,1)*4
+   d=rot?18+hash(i,j,2)*4:26+hash(i,j,2)*6
+   h=112+hash(i,j,3)*26
   }
  }else{
-  // Low-rise realistic district: mostly flats/shops with rare large office towers & occasional spires
+  // Low-rise realistic district: spacious gaps between flats/shops
   if(arch<.60){
-   type='shop';w=16+hash(i,j,1)*26;d=16+hash(i,j,2)*24;h=86+hash(i,j,3)*13
+   type='shop';w=14+hash(i,j,1)*13;d=14+hash(i,j,2)*12;h=86+hash(i,j,3)*13
   }else if(arch<.76){
-   type='industrial';w=22+hash(i,j,1)*18;d=22+hash(i,j,2)*16;h=92+hash(i,j,3)*15
+   type='industrial';w=18+hash(i,j,1)*11;d=18+hash(i,j,2)*10;h=92+hash(i,j,3)*14
   }else if(arch<.83){
    type='cathedral'
    let rot=hash(i,j,6)>.5
-   w=rot?32+hash(i,j,1)*6:20+hash(i,j,1)*5
-   d=rot?20+hash(i,j,2)*5:32+hash(i,j,2)*6
+   w=rot?24+hash(i,j,1)*6:16+hash(i,j,1)*4
+   d=rot?16+hash(i,j,2)*4:24+hash(i,j,2)*6
    h=94+hash(i,j,3)*11
   }else if(arch<.90){
-   type='terrace';w=34+hash(i,j,1)*10;d=30+hash(i,j,2)*10;h=90+hash(i,j,3)*10
+   type='terrace';w=24+hash(i,j,1)*8;d=22+hash(i,j,2)*8;h=90+hash(i,j,3)*10
   }else if(arch<.965){
-   type='trade';w=43+hash(i,j,1)*7;d=40+hash(i,j,2)*10;h=136+hash(i,j,3)*44
+   type='trade';w=30+hash(i,j,1)*8;d=28+hash(i,j,2)*8;h=136+hash(i,j,3)*44
   }else{
-   type='spire';w=12+hash(i,j,1)*5.5;d=12+hash(i,j,2)*5.5;h=168+hash(i,j,3)*64
+   type='spire';w=11+hash(i,j,1)*5;d=11+hash(i,j,2)*5;h=168+hash(i,j,3)*64
   }
  }
- if(!i&&j<0&&j>=-3){type='shop';w=28;d=28;h=[0,92,108,98][-j]}
- if(!i&&!j){type='std';w=d=36;h=120}
- if(Math.abs(i)<=1&&j>0&&j<=3){type='shop';h=86+hash(i,j,4)*14}
+ if(!i&&j<0&&j>=-3){type='shop';w=22;d=22;h=[0,92,108,98][-j]}
+ if(!i&&!j){type='std';w=d=30;h=120}
+ if(Math.abs(i)<=1&&j>0&&j<=3){type='shop';w=20;d=20;h=86+hash(i,j,4)*14}
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
  if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
    type='spire';h=normalMax*(1.35+.35*hash(i,j,182))
@@ -575,12 +628,11 @@ function rebuild(){
  towers.count=trim.count=0
  const byId=new Map()
  for(let blk of blocks){
-  if(blk.z-blk.d/2>front+195||dead.has(blk.id))continue
+  if(blk.h<=0||blk.z-blk.d/2>front+195||dead.has(blk.id))continue
   byId.set(blk.id,blk)
  }
  for(let {x,z,w,h,d,type,cbd,i,j,id} of byId.values()){
  let first=ribs.count
- layoutWalls(i,j,h,type)
  facade({x,z,w,d,h,i,j,id})
  if(ribs.count>first)facadeRanges.set(id,[first,ribs.count])
  put(towers,x,h/2,z,w,h,d)
@@ -591,33 +643,68 @@ function rebuild(){
   if(!extras){extras=[];balconies.set(id,extras)}
   extras.push(new T.Box3().setFromCenterAndSize(V(cx,cy,cz),V(bw,bh,bd)))
  }
- let part=0
  const addTower=(cx,cy,cz,bw,bh,bd)=>{
   if(towers.count>=7985)return
-  layoutWalls(i,j,bh,type,++part)
   put(towers,cx,cy,cz,bw,bh,bd);addBox(cx,cy,cz,bw,bh,bd)
  }
  let topY=h,topW=w,topD=d
- if(type==='spire'){
+ if(type==='mega'){
+  // Colossal 8-9x mega-complex: wide stepped podium + multiple rising towers/halls (no poles!)
+  let p1w=w*.78,p1d=d*.78,p1h=18+hash(i,j,61)*18
+  addTower(x,h+p1h*.5,z,p1w,p1h,p1d)
+  if(trim.count<7975){
+   put(trim,x,h+.5,z,w+1,1,d+1,0x222c38)
+   put(trim,x,h+p1h+.5,z,p1w+1,1,p1d+1,0x2f3c4c)
+  }
+  let layout=hash(i,j,62)
+  if(layout<.55){
+   // Twin or triple monumental towers rising from the huge mega-podium
+   let alongX=w>=d
+   let span=alongX?p1w:p1d,cross=alongX?p1d:p1w
+   let sep=span*.27,tw=span*.32,td=cross*.68
+   let h1=28+hash(i,j,63)*52,h2=22+hash(i,j,64)*48
+   if(alongX){
+    addTower(x-sep,h+p1h+h1*.5,z,tw,h1,td)
+    addTower(x+sep,h+p1h+h2*.5,z,tw,h2,td)
+    if(hash(i,j,65)<.65)addTower(x,h+p1h+Math.min(h1,h2)-5,z,sep*2+tw*.3,8,td*.45)
+   }else{
+    addTower(x,h+p1h+h1*.5,z-sep,td,h1,tw)
+    addTower(x,h+p1h+h2*.5,z+sep,td,h2,tw)
+    if(hash(i,j,65)<.65)addTower(x,h+p1h+Math.min(h1,h2)-5,z,td*.45,8,sep*2+tw*.3)
+   }
+   topY=h+p1h+Math.max(h1,h2);topW=tw;topD=td
+  }else{
+   // Giant stepped convention / trade hall crown
+   let p2w=p1w*.68,p2d=p1d*.68,p2h=16+hash(i,j,66)*22
+   addTower(x,h+p1h+p2h*.5,z,p2w,p2h,p2d)
+   topY=h+p1h+p2h;topW=p2w;topD=p2d
+  }
+ }else if(type==='long'){
+  // Super-long horizontal or vertical modern slab building (~118-142m long!)
+  let wideX=w>d
+  if(trim.count<7975)put(trim,x,h+.45,z,w+.8,.9,d+.8,0x273342)
+  let sw=wideX?w*.66:w*.82,sd=wideX?d*.82:d*.66,sh=10+hash(i,j,67)*16
+  let off=(hash(i,j,68)-.5)*(wideX?(w-sw)*.6:(d-sd)*.6)
+  addTower(x+(wideX?off:0),h+sh*.5,z+(wideX?0:off),sw,sh,sd)
+  topY=h+sh;topW=sw;topD=sd
+ }else if(type==='spire'){
+  // Stepped tapering spire tower (no pole!)
   let cw1=w*.74,cd1=d*.74,ch1=16+hash(i,j,61)*14
   addTower(x,h+ch1*.5,z,cw1,ch1,cd1)
   let cw2=w*.48,cd2=d*.48,ch2=14+hash(i,j,62)*12
   addTower(x,h+ch1+ch2*.5,z,cw2,ch2,cd2)
-  topY=h+ch1+ch2;topW=cw2;topD=cd2
-  if(trim.count<7980){
-   let sh=26+hash(i,j,63)*22
-   put(trim,x,topY+sh*.5,z,.45,sh,.45,0x647485)
-   put(trim,x,topY+sh+.5,z,.95,.95,.95,0xff3020)
-  }
+  let cw3=w*.26,cd3=d*.26,ch3=12+hash(i,j,63)*10
+  addTower(x,h+ch1+ch2+ch3*.5,z,cw3,ch3,cd3)
+  topY=h+ch1+ch2+ch3;topW=cw3;topD=cd3
  }else if(type==='trade'){
-  let ringY=Math.max(deckY+14,h*.62),rw=Math.min(51,w+5),rd=Math.min(51,d+5),rh=8+hash(i,j,64)*6
+  let ringY=Math.max(deckY+14,h*.62),rw=Math.min(44,w+5),rd=Math.min(44,d+5),rh=8+hash(i,j,64)*6
   addTower(x,ringY,z,rw,rh,rd)
   if(trim.count<7980){
    put(trim,x,ringY-rh*.5-.3,z,rw+.5,.6,rd+.5,0x1a222c)
    put(trim,x,ringY+rh*.5+.3,z,rw+.5,.6,rd+.5,0x2f3b48)
   }
   if(hash(i,j,65)<.62){
-   let th=26+hash(i,j,66)*38,tw=w*.34,td=d*.64,sep=w*.26
+   let th=24+hash(i,j,66)*34,tw=w*.34,td=d*.64,sep=w*.26
    addTower(x-sep,h+th*.5,z,tw,th,td)
    addTower(x+sep,h+th*.5,z,tw,th,td)
    if(hash(i,j,67)<.55)addTower(x,h+th-4,z,sep*2+tw*.4,7,td*.55)
@@ -629,8 +716,8 @@ function rebuild(){
   }
  }else if(type==='hotel'){
   let wideX=w>d
-  let bw=wideX?Math.min(51,w+8):Math.min(36,w+10)
-  let bd=wideX?Math.min(36,d+10):Math.min(51,d+8)
+  let bw=wideX?Math.min(45,w+6):Math.min(30,w+6)
+  let bd=wideX?Math.min(30,d+6):Math.min(45,d+6)
   let bh=9+hash(i,j,69)*6
   addTower(x,h+bh*.5,z,bw,bh,bd)
   if(trim.count<7980){
@@ -654,8 +741,8 @@ function rebuild(){
   }
  }else if(type==='cantilever'){
   let ovH=(16+hash(i,j,79)*20)*(1+.55*(cbd||0))
-  let ovW=Math.min(46,w+16+hash(i,j,80)*10),ovD=Math.min(46,d+14+hash(i,j,81)*10)
-  let shiftX=(hash(i,j,82)-.5)*10,shiftZ=(hash(i,j,83)-.5)*10
+  let ovW=Math.min(40,w+14+hash(i,j,80)*8),ovD=Math.min(40,d+12+hash(i,j,81)*8)
+  let shiftX=(hash(i,j,82)-.5)*8,shiftZ=(hash(i,j,83)-.5)*8
   addTower(x+shiftX,h+ovH*.5,z+shiftZ,ovW,ovH,ovD)
   if(trim.count<7980)put(trim,x+shiftX,h-.4,z+shiftZ,ovW+.6,.8,ovD+.6,0x1e2530)
   topY=h+ovH;topW=ovW;topD=ovD
@@ -668,45 +755,35 @@ function rebuild(){
   }
   topY=curY;topW=curW;topD=curD
  }else if(type==='industrial'){
-  if(hash(i,j,85)<.55){
-   let gy=Math.max(deckY+12,h*.55),gw=Math.min(49,w+10),gd=Math.min(49,d+10)
-   addTower(x,gy,z,gw,7,gd)
+  if(hash(i,j,85)<.5){
+   let gy=Math.max(deckY+12,h*.55),gw=Math.min(38,w+6),gd=Math.min(38,d+6)
+   addTower(x,gy,z,gw,6,gd)
   }
   if(trim.count<7975){
-   let tx=x+(hash(i,j,86)-.5)*(w*.45),tz=z+(hash(i,j,87)-.5)*(d*.45)
-   put(trim,tx,h+3.5,tz,1.4,7,1.4,0x2b333d)
-   put(trim,tx,h+9.5,tz,6.5,6.5,6.5,0x49535e)
-   put(trim,tx,h+13.2,tz,7.2,1,7.2,0x272f38)
+   let tx=x+(hash(i,j,86)-.5)*(w*.42),tz=z+(hash(i,j,87)-.5)*(d*.42)
+   put(trim,tx,h+3,tz,5.5,6,5.5,0x444e59)
+   put(trim,tx,h+6.4,tz,6.1,.8,6.1,0x272f38)
   }
  }else if(type==='cathedral'){
-  // Gothic multi-spire cathedral: 4 corner bell-tower spires + taller central spire + courtyard walls
-  const addSpire=(sx,sz,baseW,towerH,needleH)=>{
+  // Gothic multi-spire cathedral with stepped stone spires & courtyard walls (no thin poles!)
+  const addSpire=(sx,sz,baseW,towerH)=>{
    addTower(sx,h+towerH*.5,sz,baseW,towerH,baseW)
-   addTower(sx,h+towerH+towerH*.28,sz,baseW*.55,towerH*.56,baseW*.55)
-   if(trim.count<7975){
-    let ny=h+towerH*1.56
-    put(trim,sx,ny+needleH*.25,sz,baseW*.26,needleH*.5,baseW*.26,0x35404d)
-    put(trim,sx,ny+needleH*.72,sz,.55,needleH*.56,.55,0x647485)
-    // Gothic cross / pinnacle tip
-    put(trim,sx,ny+needleH*.92,sz,2.6,.4,.4,0x7d8ea0)
-   }
+   addTower(sx,h+towerH+towerH*.28,sz,baseW*.56,towerH*.56,baseW*.56)
+   addTower(sx,h+towerH*1.56+towerH*.22,sz,baseW*.28,towerH*.44,baseW*.28)
   }
   let bx=w*.38,bz=d*.38,th=15+hash(i,j,101)*14
-  for(let sx of [-1,1])for(let sz of [-1,1])addSpire(x+sx*bx,z+sz*bz,5.5,th,14+hash(i+sx,j+sz,102)*8)
-  // Central taller grand spire
-  addSpire(x,z,8.5,th+15,20+hash(i,j,103)*10)
-  // Courtyard perimeter stone walls around the cathedral block
+  for(let sx of [-1,1])for(let sz of [-1,1])addSpire(x+sx*bx,z+sz*bz,5.2,th)
+  addSpire(x,z,8,th+15)
   if(trim.count<7960){
-   let cw=Math.min(50,w+11),cd=Math.min(50,d+11),wh=7.5,wy=deckY+wh*.5
+   let cw=Math.min(40,w+9),cd=Math.min(40,d+9),wh=7,wy=deckY+wh*.5
    put(trim,x,wy,z-cd*.5,cw,wh,1.5,0x2a323d)
    put(trim,x,wy,z+cd*.5,cw,wh,1.5,0x2a323d)
    put(trim,x-cw*.5,wy,z,1.5,wh,cd,0x2a323d)
    put(trim,x+cw*.5,wy,z,1.5,wh,cd,0x2a323d)
-   for(let sx of [-1,1])for(let sz of [-1,1])put(trim,x+sx*cw*.5,wy+1.8,z+sz*cd*.5,3,wh+3.6,3,0x3d4856)
+   for(let sx of [-1,1])for(let sz of [-1,1])put(trim,x+sx*cw*.5,wy+1.6,z+sz*cd*.5,2.8,wh+3.2,2.8,0x3d4856)
   }
-  topY=h+th+50;topW=10;topD=10
+  topY=h+(th+15)*2;topW=8;topD=8
  }else if(type==='terrace'){
-  // Modern asymmetric stepped-terrace architecture (cascading sky decks!)
   let axisX=hash(i,j,104)>.5,dir=hash(i,j,105)>.5?1:-1
   let steps=3+Math.floor(hash(i,j,106)*2),curY=h,stepH=9+hash(i,j,107)*6
   for(let s=1;s<=steps;s++){
@@ -719,7 +796,6 @@ function rebuild(){
   }
   topY=curY
  }else if(type==='hollow'){
-  // Giant modern portal / hollow-center skyscraper (huge fly-through opening in the middle!)
   let axisX=hash(i,j,108)>.5
   let colH=(52+hash(i,j,109)*48)*(1+.45*(cbd||0)),beamH=15+hash(i,j,110)*12
   let span=axisX?w:d,thick=axisX?d:w
@@ -743,12 +819,12 @@ function rebuild(){
   }
   topY=h+colH+beamH;topW=w;topD=d
  }
- // Inter-building skybridges spanning across the street to adjacent towers!
- if(type!=='shop'&&type!=='cathedral'&&h>deckY+26){
+ // Inter-building skybridges spanning across wide streets between adjacent tall buildings
+ if(type!=='shop'&&type!=='cathedral'&&type!=='mega'&&type!=='long'&&h>deckY+26){
   for(let [di,dj,seed] of [[1,0,111],[0,1,112]]){
    if(hash(i,j,seed)>=.22)continue
    let nb=byId.get((i+di)+','+(j+dj))
-   if(!nb||nb.type==='shop'||nb.type==='cathedral'||nb.h<=deckY+26)continue
+   if(!nb||nb.type==='shop'||nb.type==='cathedral'||nb.type==='mega'||nb.type==='long'||nb.h<=deckY+26)continue
    let maxH=Math.min(h,nb.h)-10,minH=deckY+20
    if(maxH<=minH)continue
    let bridges=hash(i+di,j+dj,113)<.28?2:1
@@ -767,21 +843,12 @@ function rebuild(){
    }
   }
  }
+ // Rooftop penthouse shacks only (all poles/antennas removed!)
  if(type!=='shop'&&type!=='spire'&&type!=='cathedral'){
   if(hash(i,j,88)<.45){
    let pw=Math.min(topW*.42,5.5+hash(i,j,89)*6),pd=Math.min(topD*.42,5.5+hash(i,j,90)*6),ph=3.8+hash(i,j,91)*3.6
    let ox=(hash(i,j,92)-.5)*Math.max(0,topW-pw-3),oz=(hash(i,j,93)-.5)*Math.max(0,topD-pd-3)
    addTower(x+ox,topY+ph*.5,z+oz,pw,ph,pd)
-  }
-  if((hash(i,j,94)<.4||topY>175)&&trim.count<7980){
-   let poles=hash(i,j,95)<.28?2:1
-   for(let k=0;k<poles;k++){
-    let ph=12+hash(i+k,j,96)*(topY>165?22:12)
-    let ox=(hash(i+k,j,97)-.5)*Math.max(0,topW-5),oz=(hash(i+k,j,98)-.5)*Math.max(0,topD-5)
-    put(trim,x+ox,topY+.75,z+oz,1.5,1.5,1.5,0x2a323c)
-    put(trim,x+ox,topY+ph*.5,z+oz,.36,ph,.36,0x586573)
-    if(k===0&&topY+ph>155&&trim.count<7985)put(trim,x+ox,topY+ph+.35,z+oz,.75,.75,.75,0xff3524)
-   }
   }
  }
  if(towers.count>tFirst)towerRanges.set(id,[tFirst,towers.count])
@@ -1580,7 +1647,7 @@ function reset(){
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
 }
-function erased(b){return dead.has(b.id)||b.b.min.z>front+195}
+function erased(b){return b.h<=0||dead.has(b.id)||b.b.min.z>front+195}
 ground.visible=false
 const slabs=batch(new T.MeshLambertMaterial(),5400), sparks=batch(new T.MeshBasicMaterial(),5000)
 const broken=batch(new T.MeshLambertMaterial(),12000)
@@ -1923,7 +1990,7 @@ function shoot(dt){
  if(intact(tile))test(a,'ground',tile)
  }
  let i=Math.round(pos.x/55),j=Math.round(pos.z/55)
- for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+ for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++){
  let o=building(a,b);if(!erased(o)){
  test(ray.intersectBox(o.b,V()),o.id)
  for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id)
