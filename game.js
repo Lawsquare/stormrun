@@ -639,36 +639,82 @@ const signDark=batch(new T.MeshLambertMaterial({color:0x171f28}),4500)
 const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),2400)
 const signMeshes=[...signFaces,signSteel,signDark,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
 let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
+const grappleSigns=new Map()
 let paidFaces=[],premiumFaces=[],sharedFace=null
 function campaignFace(value,feature=false){
  if(feature&&sharedFace)return sharedFace
  const list=feature?premiumFaces:paidFaces
  return list.length?list[Math.floor(value*list.length)%list.length]:null
 }
+function registerSign(s){
+ const {b,style,sideDir,w,h}=s
+ let ox=0,wy=0,oz=0,bw=w+1.8,bh=h+1.8,bd=2.4
+ if(style==='monoSign'){
+  ox=0;wy=s.y;oz=b.d*.5+3.6;bw=w+4.8;bh=h+4.8;bd=5.6
+ }else if(style==='colossal'){
+  ox=0;wy=s.y;oz=-2.3;bw=w+4.8;bh=h+4.8;bd=5.6
+ }else if(style==='mini'){
+  ox=sideDir*(b.w*.5+1.8+w*.5);wy=s.y;oz=s.z-.39;bw=w+.7;bh=h+.7;bd=1.2
+ }else if(style==='hookAd'){
+  ox=s.x;wy=s.y;oz=s.z
+  if(s.axis==='x'){bw=1.1;bh=h+.6;bd=w+.6}
+  else{bw=w+.6;bh=h+.6;bd=1.1}
+ }else if(style==='roof'){
+  wy=b.h+5.2+h*.5;oz=b.d*.5-3.65;bd=2.6
+ }else if(style==='side'){
+  ox=sideDir*(b.w*.5+2.4+w*.5);wy=Math.max(deckY+h*.5+6,Math.min(b.h-h*.5-3,b.h*.72));oz=b.d*.22-.8;bd=2.2
+ }else{
+  wy=Math.max(deckY+h*.5+8,b.h-h*.5-4);oz=b.d*.5+1.45;bd=2.2
+ }
+ s.box=new T.Box3().setFromCenterAndSize(V(b.x+ox,wy,b.z+oz),V(bw,bh,bd))
+ s.localBox=new T.Box3().setFromCenterAndSize(V(ox,wy-b.h*.5,oz),V(bw,bh,bd))
+ signs.push(s)
+}
+function maybeSpawnHookAd(b,hitPos){
+ if(!b||b.type==='empty'||b.type==='cathedral'||b.h<deckY+10||grappleSigns.has(b.id))return
+ if(Math.random()>=.72)return
+ // Avoid stacking if another billboard is already right next to the anchor point
+ for(const s of signs){
+  if(s.b.id===b.id&&s.box&&s.box.distanceToPoint(hitPos)<14)return
+ }
+ const mw=5.2+Math.random()*2.2,mh=mw*(.50+.12*Math.random())
+ const minY=deckY+mh*.5+3.5,maxY=b.h-mh*.5-2
+ if(maxY<=minY)return
+ // Snap vertically to the nearest window floor band (~4.2m per story)
+ const wy=Math.max(minY,Math.min(maxY,Math.round(hitPos.y/4.2)*4.2))
+ const dx=hitPos.x-b.x,dz=hitPos.z-b.z
+ const onX=Math.abs(dx)/(b.w*.5+.01)>Math.abs(dz)/(b.d*.5+.01)
+ const standOff=.62
+ let ox,oz,rotY,axis
+ if(onX){
+  axis='x'
+  const dir=dx>=0?1:-1
+  rotY=dir>0?Math.PI*.5:-Math.PI*.5
+  ox=dir*(b.w*.5+standOff)
+  const lim=b.d*.5-mw*.5-1.2
+  if(lim<=0)return
+  const shift=(dz>0?-1:1)*(mw*.5+2.2)
+  oz=Math.max(-lim,Math.min(lim,dz+shift))
+ }else{
+  axis='z'
+  const dir=dz>=0?1:-1
+  rotY=dir>0?0:Math.PI
+  oz=dir*(b.d*.5+standOff)
+  const lim=b.w*.5-mw*.5-1.2
+  if(lim<=0)return
+  const shift=(dx>0?-1:1)*(mw*.5+2.2)
+  ox=Math.max(-lim,Math.min(lim,dx+shift))
+ }
+ const face=campaignFace(Math.random())||signFaces[(signOffset+Math.floor(Math.random()*signFaces.length))%signFaces.length]
+ const spec={b,style:'hookAd',sideDir:1,w:mw,h:mh,x:ox,y:wy,z:oz,rotY,axis,face}
+ grappleSigns.set(b.id,spec)
+ registerSign(spec)
+}
 function planSigns(byId){
  signs=[]
  const pool=new Map(byId)
  for(const [id,a] of remnants)if(!pool.has(id)&&age-a.start<fadeEnd)pool.set(id,a.b)
- const addSign=(s)=>{
-  const {b,style,sideDir,w,h}=s
-  let ox=0,wy=0,oz=0,bw=w+1.8,bh=h+1.8,bd=2.4
-  if(style==='monoSign'){
-   ox=0;wy=s.y;oz=b.d*.5+3.6;bw=w+4.8;bh=h+4.8;bd=5.6
-  }else if(style==='colossal'){
-   ox=0;wy=s.y;oz=-2.3;bw=w+4.8;bh=h+4.8;bd=5.6
-  }else if(style==='mini'){
-   ox=sideDir*(b.w*.5+1.8+w*.5);wy=s.y;oz=s.z-.39;bw=w+.7;bh=h+.7;bd=1.2
-  }else if(style==='roof'){
-   wy=b.h+5.2+h*.5;oz=b.d*.5-3.65;bd=2.6
-  }else if(style==='side'){
-   ox=sideDir*(b.w*.5+2.4+w*.5);wy=Math.max(deckY+h*.5+6,Math.min(b.h-h*.5-3,b.h*.72));oz=b.d*.22-.8;bd=2.2
-  }else{
-   wy=Math.max(deckY+h*.5+8,b.h-h*.5-4);oz=b.d*.5+1.45;bd=2.2
-  }
-  s.box=new T.Box3().setFromCenterAndSize(V(b.x+ox,wy,b.z+oz),V(bw,bh,bd))
-  s.localBox=new T.Box3().setFromCenterAndSize(V(ox,wy-b.h*.5,oz),V(bw,bh,bd))
-  signs.push(s)
- }
+ const addSign=registerSign
  for(const b of pool.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
   // 0. Sky-piercing monolith megatower gets a colossal vertical OR horizontal high-altitude billboard!
@@ -724,6 +770,12 @@ function planSigns(byId){
    }
   }
  }
+ // Re-attach any active >300m grapple-landing window ads and prune buildings that left the scene
+ for(const [id,spec] of grappleSigns){
+  if(!pool.has(id)){grappleSigns.delete(id);continue}
+  spec.b=pool.get(id)
+  registerSign(spec)
+ }
 }
 function drawSigns(){
  for(const m of signMeshes)m.count=0
@@ -745,7 +797,7 @@ function drawSigns(){
   signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
   m.setMatrixAt(m.count++,signPart.premultiply(signPose))
  }
- for(const {b,style,sideDir,w,h,y:my,z:mz,face} of signs){
+ for(const {b,style,sideDir,w,h,x:mx,y:my,z:mz,rotY,face} of signs){
   const a=remnants.get(b.id)
   if(dead.has(b.id)&&!a)continue
   const t=a?age-a.start:0
@@ -820,6 +872,20 @@ function drawSigns(){
      part(signSteel,lx-s*2.2,by,-3.7,1.4,bayH,1.4)
     }
    }
+  }else if(style==='hookAd'){
+   // Window-side wall-mounted lightbox spawned near >300m grapple anchor points
+   signPose.makeRotationY(rotY||0)
+   if(a){
+    signPose.setPosition(mx,my-b.h*.5,mz)
+    signPose.premultiply(a.parts[0].matrix)
+   }else{
+    signPose.setPosition(b.x+mx,my,b.z+mz)
+   }
+   framedBox(w,h,.56,face,false,.28)
+   part(signDark,0,0,-.58,w*.92,h*.82,.24)
+   part(signSteel,-w*.36,0,-.62,.28,h+.4,.3)
+   part(signSteel,w*.36,0,-.62,.28,h+.4,.3)
+   part(bulbs,0,h*.5+.32,.14,w*.84,.16,.18)
   }else if(style==='mini'){
    // Window-sized double-sided street lightbox jutting clearly out between buildings
    const gap=1.8,ox=sideDir*(b.w*.5+gap+w*.5)
@@ -1951,7 +2017,7 @@ function reset(){
  playingThunder?.stop();nextBolt=4+Math.random()*5;boltAt=-10;thunderAt=Infinity;stormDistance=1
  jumpsLeft=2
  coasting=false
- remnants.clear();exposed.clear();drops.length=0
+ remnants.clear();exposed.clear();drops.length=0;grappleSigns.clear()
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
@@ -2288,7 +2354,7 @@ function fire(){
 }
 function shoot(dt){
  let {pos,dir}=hook,ray=new T.Ray(pos,dir),range=410*dt,nearest=range,hit=null
- function test(q,id,tile){if(q&&q.distanceTo(pos)<=nearest){nearest=q.distanceTo(pos);hit={q,id,tile}}}
+ function test(q,id,tile,bldg){if(q&&q.distanceTo(pos)<=nearest){nearest=q.distanceTo(pos);hit={q,id,tile,bldg}}}
  if(dir.y<0&&pos.y>=deckY){
  let a=ray.at((deckY-pos.y)/dir.y,V()),tile=floorAt(a)
  if(intact(tile))test(a,'ground',tile)
@@ -2296,8 +2362,8 @@ function shoot(dt){
  let i=Math.round(pos.x/55),j=Math.round(pos.z/55)
  for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++){
  let o=building(a,b);if(!erased(o)){
- test(ray.intersectBox(o.b,V()),o.id)
- for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id)
+ test(ray.intersectBox(o.b,V()),o.id,null,o)
+ for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id,null,o)
  }}
  // Allow grappling onto tilting buildings during their first 2 seconds while still solid.
  for(let a of remnants.values()){
@@ -2344,6 +2410,7 @@ function shoot(dt){
 
  if(hit){
  pos.copy(hit.q);hook.hit=true;hook.id=hit.id;hook.tile=hit.tile;hook.localPos=hit.localPos||null;pos.y=Math.max(1.8,pos.y)
+ if(hit.bldg&&!hit.localPos&&p.distanceTo(pos)>=300)maybeSpawnHookAd(hit.bldg,pos)
  jumpsLeft=2
  }
  else pos.addScaledVector(dir,range)

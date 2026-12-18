@@ -191,7 +191,8 @@ export async function onRequest({request:r,env}){
   const ip=await digest(r.headers.get('CF-Connecting-IP')+'|'+Math.floor(now/day))
   const key=crypto.randomUUID(),token=crypto.randomUUID()
   const hasOnline=ch.gumroad||ch.afdian||ch.test
-  const result=await sql("INSERT INTO orders(id,token,created,ip,email,name,description,url,tier,cents,image,state) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM orders WHERE ip=? AND created>?)<5 AND (SELECT count(*) FROM orders WHERE state IN ('pending','checkout','creating','unpaid') AND created>?)<250",key,await digest(token),now,ip,email,name,description,url,tier,prices[tier],image,hasOnline?'unpaid':'pending',ip,now-day,now-7*day).run()
+  const ipLimit=tier===0?100:15
+  const result=await sql("INSERT INTO orders(id,token,created,ip,email,name,description,url,tier,cents,image,state) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM orders WHERE ip=? AND created>? AND (tier=0)=?)<? AND (SELECT count(*) FROM orders WHERE state IN ('pending','checkout','creating','unpaid') AND created>?)<250",key,await digest(token),now,ip,email,name,description,url,tier,prices[tier],image,hasOnline?'unpaid':'pending',ip,now-day,tier===0?1:0,ipLimit,now-7*day).run()
   return result.meta.changes?reply({id:key,token}):reply({},429)
  }
  if(action==='checkout'){
