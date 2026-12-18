@@ -1,7 +1,7 @@
 const adminHash='a23375f52ea4593b62de4b29eeca8b2ffd2def8e97591f178461c07ad24d3d11'
-// 3 tiers (30 days each): 1 = Standard ($4.99), 2 = Plus ($14.99), 3 = Gold ($29.99)
-const prices={1:499,2:1499,3:2999}
-const cnyMins={1:30,2:95,3:190}
+// 3 tiers (30 days each): 1 = Standard ($4.99), 2 = Plus ($14.99), 3 = Gold ($29.99); optional 0 = Test (¥1, Afdian only)
+const prices={0:15,1:499,2:1499,3:2999}
+const cnyMins={0:0.9,1:30,2:95,3:190}
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}
 const reply=(data,status=200)=>Response.json(data,{headers,status})
 
@@ -12,11 +12,15 @@ function parseUrls(raw){
 }
 function channels(env){
  const gr=parseUrls(env.GUMROAD_URLS),af=parseUrls(env.AFDIAN_URLS)
+ const testUrl=String(env.AFDIAN_TEST_URL||'').trim()
+ const test=testUrl.startsWith('https://')
  return {
   gumroad:gr.length===3&&!!env.GUMROAD_SELLER_ID,
   afdian:af.length===3,
+  test,
   grUrls:gr,
-  afUrls:af
+  afUrls:af,
+  testUrl:test?testUrl:''
  }
 }
 async function digest(s){
@@ -105,7 +109,16 @@ async function handleAfdian(request,env){
 }
 
 function buildCheckoutUrl(env,o,provider){
- const ch=channels(env),idx=o.tier-1
+ const ch=channels(env)
+ if(o.tier===0){
+  if(provider==='afdian'&&ch.test){
+   const u=new URL(ch.testUrl)
+   u.searchParams.set('custom_order_id',o.id)
+   return u.toString()
+  }
+  return null
+ }
+ const idx=o.tier-1
  if(idx<0||idx>2)return null
  if(provider==='gumroad'&&ch.gumroad){
   const u=new URL(ch.grUrls[idx])
@@ -132,7 +145,7 @@ export async function onRequest({request:r,env}){
  if(r.method==='POST'&&q.has('afdian'))return handleAfdian(r,env)
  if(r.method==='GET'&&q.has('checkout')){
   const ch=channels(env)
-  return reply({online:ch.gumroad||ch.afdian,gumroad:ch.gumroad,afdian:ch.afdian})
+  return reply({online:ch.gumroad||ch.afdian||ch.test,gumroad:ch.gumroad,afdian:ch.afdian,test:ch.test})
  }
  const ensureStats=()=>db.exec("CREATE TABLE IF NOT EXISTS stats(id TEXT PRIMARY KEY,views INTEGER DEFAULT 0,clicks INTEGER DEFAULT 0)")
  if(r.method==='GET'){
@@ -161,7 +174,8 @@ export async function onRequest({request:r,env}){
  }
  if(action==='submit'){
   const {name,description,email,url,tier,image}=b
-  if(![name,description,email,url,image].every(x=>typeof x==='string')||!name.trim()||name.length>48||description.length>100||email.length>160||!/^\S+@[^@\s]+\.\w+$/.test(email)||!Number.isInteger(tier)||!prices[tier]||!b.rights)return reply({},400)
+  const ch=channels(env)
+  if(![name,description,email,url,image].every(x=>typeof x==='string')||!name.trim()||name.length>48||description.length>100||email.length>160||!/^\S+@[^@\s]+\.\w+$/.test(email)||!Number.isInteger(tier)||!prices[tier]||(tier===0&&!ch.test)||!b.rights)return reply({},400)
   if(url&&(tier<2||url.length>350||!URL.canParse(url)||new URL(url).protocol!=='https:'||new URL(url).username))return reply({},400)
   if(!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)||image.length%4||image.length>245000)return reply({},400)
   // Only accept baseline JPEGs at the fixed canvas dimensions.
@@ -175,7 +189,7 @@ export async function onRequest({request:r,env}){
   if(!valid)return reply({},422)
   const ip=await digest(r.headers.get('CF-Connecting-IP')+'|'+Math.floor(now/day))
   const key=crypto.randomUUID(),token=crypto.randomUUID()
-  const ch=channels(env),hasOnline=ch.gumroad||ch.afdian
+  const hasOnline=ch.gumroad||ch.afdian||ch.test
   const result=await sql("INSERT INTO orders(id,token,created,ip,email,name,description,url,tier,cents,image,state) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM orders WHERE ip=? AND created>?)<5 AND (SELECT count(*) FROM orders WHERE state IN ('pending','checkout','creating','unpaid') AND created>?)<250",key,await digest(token),now,ip,email,name,description,url,tier,prices[tier],image,hasOnline?'unpaid':'pending',ip,now-day,now-7*day).run()
   return result.meta.changes?reply({id:key,token}):reply({},429)
  }
@@ -202,7 +216,7 @@ export async function onRequest({request:r,env}){
  const note=String(b.note||'').slice(0,240)
  const commands={
   pay:()=>sql("UPDATE orders SET paid=?,state='paid',receipt=? WHERE id=? AND state IN ('pending','unpaid','checkout') AND NOT EXISTS(SELECT 1 FROM orders WHERE receipt=?)",now,b.ref,id,b.ref),
-  approve:()=>sql("UPDATE orders SET state='live',start=?,expires=?+? WHERE id=? AND state='paid' AND paid IS NOT NULL",now,now,30*day,id),
+  approve:()=>sql("UPDATE orders SET state='live',start=?,expires=?+CASE WHEN tier=0 THEN ? ELSE ? END WHERE id=? AND state='paid' AND paid IS NOT NULL",now,now,day,30*day,id),
   reject:()=>sql("UPDATE orders SET state='rejected',note=?,image=NULL WHERE id=? AND state IN ('pending','unpaid','checkout','paid')",note,id),
   stop:()=>sql("UPDATE orders SET state='stopped',note=? WHERE id=? AND state='live'",note,id),
   extend:()=>sql("UPDATE orders SET expires=expires+? WHERE id=? AND state='live' AND expires>?",day,id,now),
