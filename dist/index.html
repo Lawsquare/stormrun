@@ -713,12 +713,12 @@ const signFaces=Array.from(document.querySelectorAll('.work-thumb img'),img=>{
  const map=new T.TextureLoader().load(img.src)
  map.colorSpace=T.SRGBColorSpace
  map.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy())
- const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xd2dce2}),600)
+ const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xe2ecf2}),900)
  m.frustumCulled=false;S.add(m);return m
 })
-const signSteel=batch(new T.MeshLambertMaterial({color:0x2b3643}),6000)
-const signDark=batch(new T.MeshLambertMaterial({color:0x171f28}),3000)
-const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),1200)
+const signSteel=batch(new T.MeshLambertMaterial({color:0x2b3643}),9000)
+const signDark=batch(new T.MeshLambertMaterial({color:0x171f28}),4500)
+const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),2400)
 const signMeshes=[...signFaces,signSteel,signDark,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
 let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
 function planSigns(byId){
@@ -746,15 +746,16 @@ function planSigns(byId){
    const face=signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
    signs.push({b,style,sideDir,w,h,face})
   }
-  // Window-sized street-canyon mini lightboxes projecting between buildings!
-  if(b.h>deckY+7&&b.w>=12&&hash(b.i,b.j,416)<.42){
-   const count=1+Math.floor(hash(b.i,b.j,417)*2.6)
+  // Window-sized street-canyon mini lightboxes projecting between buildings across all heights!
+  if(b.h>deckY+7&&b.w>=11&&hash(b.i,b.j,416)<.76){
+   const tall=b.h-deckY
+   const count=Math.min(5,1+Math.floor(tall/26)+Math.floor(hash(b.i,b.j,417)*2))
    for(let k=0;k<count;k++){
-    const mw=3.4+hash(b.i+k,b.j,418)*3.0,mh=mw*(.5+.15*hash(b.i,b.j+k,419))
+    const mw=4.6+hash(b.i+k,b.j,418)*3.8,mh=mw*(.52+.16*hash(b.i,b.j+k,419))
     const sideDir=hash(b.i+k,b.j,420)<.5?-1:1
-    const maxY=b.h-mh*.5-1.5,minY=deckY+mh*.5+3.5
+    const maxY=b.h-mh*.5-1.5,minY=deckY+mh*.5+4.5
     if(maxY<=minY)continue
-    const my=minY+hash(b.i,b.j+k,421)*Math.min(26,maxY-minY)
+    const my=minY+(k+hash(b.i,b.j+k,421))/count*(maxY-minY)
     const mz=(hash(b.i+k,b.j+k,422)-.5)*Math.max(2,b.d-4)
     const face=signFaces[(signOffset+Math.floor(hash(b.i+k,b.j,423)*signFaces.length))%signFaces.length]
     signs.push({b,style:'mini',sideDir,w:mw,h:mh,y:my,z:mz,face})
@@ -803,18 +804,18 @@ function drawSigns(){
    }
   }
   if(style==='mini'){
-   // Window-sized double-sided street lightbox jutting out between buildings
-   const gap=.95,ox=sideDir*(b.w*.5+gap+w*.5)
+   // Window-sized double-sided street lightbox jutting clearly out between buildings
+   const gap=1.8,ox=sideDir*(b.w*.5+gap+w*.5)
    signPose.makeTranslation(ox,my-b.h*.5,mz)
    if(a)signPose.premultiply(a.parts[0].matrix)
    else signPose.setPosition(b.x+ox,my,b.z+mz)
-   framedBox(w,h,.62,face,true,.26)
+   framedBox(w,h,.78,face,true,.34)
    const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+gap*.5)
-   part(signDark,wallX,0,-.31,.45,h+.9,.95)
-   part(signSteel,armCx,h*.38,-.31,gap+.45,.26,.26)
-   part(signSteel,armCx,-h*.38,-.31,gap+.45,.26,.26)
-   part(bulbs,0,h*.5+.26,.18,w*.78,.11,.14)
-   part(bulbs,0,h*.5+.26,-.8,w*.78,.11,.14)
+   part(signDark,wallX,0,-.39,.55,h+1.1,1.15)
+   part(signSteel,armCx,h*.38,-.39,gap+.6,.34,.34)
+   part(signSteel,armCx,-h*.38,-.39,gap+.6,.34,.34)
+   part(bulbs,0,h*.5+.36,.22,w*.85,.18,.22)
+   part(bulbs,0,h*.5+.36,-1.0,w*.85,.18,.22)
   }else if(style==='roof'){
    // 1. Rooftop heavy steel truss billboard tower with concrete/steel plinths & catwalk
    const legH=5.2,y=b.h+legH+h*.5,z=b.d*.5-2.6
