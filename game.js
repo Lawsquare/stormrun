@@ -765,12 +765,9 @@ function makeCrawler(){
   v.gain.exponentialRampToValueAtTime(.001,t+.83)
   osc.connect(v).connect(sound.destination);osc.start(t);osc.stop(t+.84)
  }
- function gripPoint(){
-  let rest=bodyAt().add(V(32*Math.sin(clock*1.4),-69+24*Math.sin(clock*2),-196))
-  if(!snare)return rest
-  let u=age-snare.start
-  rest.z+=48*ease(u/.6)
-  return rest.lerp(snare.target,ease((u-.58)/.54)*(1-ease((u-1.21)/.86)))
+ const windup=.42,reach=.32,catchTime=windup+reach
+ function palmRest(){
+  return bodyAt().add(V(28*Math.sin(clock*1.4),-74+12*Math.sin(clock*2),-160))
  }
  function animateCapture(dt){
   captive.time+=dt
@@ -802,7 +799,7 @@ function makeCrawler(){
  let attack=null,next,cycle=0,shake=-10,clock=0
  const point=(i,z,x)=>V(x+(i%2?1:-1)*[158,273,213][i>>1],deckY,z+[162,333,535][i>>1])
  function resetHunt(){
-  snare=captive=null;grabAt=9+Math.random()*2
+  snare=captive=null;grabAt=7+Math.random()*1.5
   next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
   lastZ=p.z;slowTime=0;root.set(0,260,p.z+450+openingGap(0));legs.length=0
   for(let i=0;i<6;i++){
@@ -866,14 +863,14 @@ function makeCrawler(){
   const closing=ease((slowTime-1)/5)
   root.z+=(p.z+450+openingGap(age)-177*closing-160*pressure-root.z)*pace
   root.y+=(Math.max(236,p.y+72)-root.y)*pace
-  if(!snare&&!attack&&age>=grabAt&&rush>.53){
-   snare={start:age,target:p.clone(),checked:false}
-   grabAt=age+16+Math.random()*1.6-.8
+  if(!snare&&!attack&&age>=grabAt){
+   snare={start:age,target:p.clone(),axis:p.clone().sub(palmRest()).normalize(),checked:false}
+   grabAt=age+8.5-3.5*rush+Math.random()
    grabSound(false)
   }
   if(snare){
    const t=age-snare.start
-   if(t>=1.12&&!snare.checked){
+   if(t>=catchTime&&!snare.checked){
     snare.checked=true
     if(p.distanceTo(snare.target)<14){
      captive={time:0,start:p.clone(),rotation:C.quaternion.clone()}
@@ -881,7 +878,7 @@ function makeCrawler(){
      thump(.7,.81);grabSound(true);return
     }
    }
-   if(t>2.07)snare=null
+   if(t>1.5)snare=null
   }
   if(!snare&&!attack&&age>=next&&slowTime>=5.5&&rush>.36)lock()
   for(let i=0;i<6;i++){
@@ -944,13 +941,25 @@ function makeCrawler(){
   }
  }
  function graspArm(body){
-  // The palm approaches from below so the carried player faces the eye.
-  const target=captive?C.position.clone():gripPoint()
-  let start=body.clone().add(V(0,-50,-42)),end=target.clone().add(V(0,-19,0))
+  // Point the whole wrist and all five fingers down the line of sight.
+  const t=snare?age-snare.start:0
+  let end=palmRest(),dir=p.clone().sub(end).normalize()
+  if(snare){
+   const recoil=ease(t/windup)*(1-ease((t-catchTime)/.72))
+   const extension=ease((t-windup)/reach)*(1-ease((t-catchTime-.08)/.68))
+   end.addScaledVector(snare.axis,-42*recoil)
+   end.lerp(snare.target.clone().addScaledVector(snare.axis,-19),extension)
+   dir.copy(p).sub(end).normalize().lerp(snare.axis,extension).normalize()
+  }
+  if(captive){
+   dir.copy(snare.axis).lerp(Y,ease(captive.time/.46)).normalize()
+   end.copy(C.position).addScaledVector(dir,-19)
+  }
+  let start=body.clone().add(V(0,-50,-42))
   let mid=start.clone().lerp(end,.5)
   mid.y=Math.min(start.y,end.y)-44
   mid.x+=24*Math.sin(clock*2.6)
-  const curve=new T.CatmullRomCurve3([start,start.clone().add(V(0,-42,-26)),mid,end.clone().add(V(0,-36,0)),end])
+  const curve=new T.CatmullRomCurve3([start,start.clone().add(V(0,-42,-26)),mid,end.clone().addScaledVector(dir,-30),end])
   let n=Math.min(100,Math.ceil(curve.getLength()/10)),pts=curve.getSpacedPoints(n)
   let ref=V(1,0,0)
   for(let j=0;j<n;j++){
@@ -960,21 +969,30 @@ function makeCrawler(){
    piece(guard,iron,0,0,0,r,h*.86,r)
    piece(j%4===0?lamp:tube,j%4===0?red:rust,0,-h*.4,0,r,1.2,r)
   }
-  base=end;q.identity()
+  base=end
+  const across=V(-dir.z,0,dir.x)
+  if(across.lengthSq()<.0001)across.set(1,0,0)
+  orient(dir,across.normalize())
+  const wrist=q.clone()
   piece(tube,iron,0,0,0,15,9,15)
-  piece(lamp,red,0,5,0,14,2,14)
-  let open=captive?1-ease(captive.time/.33):snare?1:.32
-  const eye=eyeAt()
-  const angle=Math.atan2(eye.x-target.x,eye.z-target.z)+Math.PI/5
+  piece(tube,lip,0,5,0,14,2,14)
+  piece(tube,dark,0,6,0,10,3,10)
+  piece(lens,red,0,8,0,6,2,6)
+  let open=captive?1-ease(captive.time/.28):snare?ease(t/.36)*(1-ease((t-catchTime)/.18)):0
+  const angle=Math.PI/5
   for(let k=0;k<5;k++){
    let a=k*tau/5+angle,x=Math.sin(a),z=Math.cos(a)
-   const joint=end.clone().add(V(x*(11+9*open),16,z*(11+9*open)))
-   const tip=target.clone().add(V(x*(7+18*open),5,z*(7+18*open)))
-   let heel=end.clone().add(V(x*10,0,z*10))
-   base=heel.clone().lerp(joint,.5);orient(joint.clone().sub(heel),V(z,0,-x))
+   base=end;q.copy(wrist)
+   piece(plate,dark,x*12,6,z*12,5,1.2,4,a)
+   piece(lamp,red,x*12,6.8,z*12,.82,.48,.82)
+   const radial=V(x,0,z).applyQuaternion(wrist),tangent=V(z,0,-x).applyQuaternion(wrist)
+   const joint=end.clone().addScaledVector(radial,11+9*open).addScaledVector(dir,16)
+   const tip=end.clone().addScaledVector(radial,(captive?7:2)+18*open).addScaledVector(dir,27)
+   let heel=end.clone().addScaledVector(radial,10)
+   base=heel.clone().lerp(joint,.5);orient(joint.clone().sub(heel),tangent)
    piece(plate,lip,0,0,0,5,heel.distanceTo(joint)+2,5)
    base=joint;piece(orb,rust,0,0,0,3,3,3)
-   base=joint.clone().lerp(tip,.5);orient(tip.clone().sub(joint),V(z,0,-x))
+   base=joint.clone().lerp(tip,.5);orient(tip.clone().sub(joint),tangent)
    piece(talon,iron,0,0,0,3,joint.distanceTo(tip),3)
   }
  }
