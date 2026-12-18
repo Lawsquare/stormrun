@@ -628,7 +628,7 @@ const signFaces=Array.from(document.querySelectorAll('.work-thumb img'),img=>{
  const map=new T.TextureLoader().load(img.src)
  map.colorSpace=T.SRGBColorSpace
  map.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy())
- const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xd2dce2}),360)
+ const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xd2dce2}),600)
  m.frustumCulled=false;S.add(m);return m
 })
 const signSteel=batch(new T.MeshLambertMaterial({color:0x2b3643}),6000)
@@ -641,24 +641,38 @@ function planSigns(byId){
  for(const b of byId.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
-  if(!feature&&(b.h<93||b.w<15||hash(b.i,b.j,411)>.20))continue
-  const roll=hash(b.i,b.j,412)
-  // 3 structural 3D billboard types: rooftop truss tower, cantilevered street-side lightbox, heavy wall-mounted frame
-  let style=feature?(!b.i?'roof':'side'):(b.h<112?'roof':(roll<.34?'roof':(roll<.70?'side':'wall')))
-  let sideDir=hash(b.i,b.j,414)<.5?-1:1
-  if(feature&&b.i===1)sideDir=-1
-  let w,h
-  if(style==='roof'){
-   w=Math.min(34,Math.max(14,b.w*.92));h=w*.48
-  }else if(style==='side'){
-   // Projecting out between buildings into the street canyon
-   w=Math.min(22,Math.max(11,13+hash(b.i,b.j,415)*9));h=w*.48
-  }else{
-   w=Math.min(44,Math.max(14,b.w*.84));h=w*.48
-   if(h>b.h-deckY-10){style='roof';w=Math.min(32,Math.max(14,b.w*.9));h=w*.48}
+  if(feature||(b.h>=93&&b.w>=15&&hash(b.i,b.j,411)<=.20)){
+   const roll=hash(b.i,b.j,412)
+   // 3 large structural 3D billboard types: rooftop truss tower, cantilevered street-side lightbox, heavy wall-mounted frame
+   let style=feature?(!b.i?'roof':'side'):(b.h<112?'roof':(roll<.34?'roof':(roll<.70?'side':'wall')))
+   let sideDir=hash(b.i,b.j,414)<.5?-1:1
+   if(feature&&b.i===1)sideDir=-1
+   let w,h
+   if(style==='roof'){
+    w=Math.min(34,Math.max(14,b.w*.92));h=w*.48
+   }else if(style==='side'){
+    w=Math.min(22,Math.max(11,13+hash(b.i,b.j,415)*9));h=w*.48
+   }else{
+    w=Math.min(44,Math.max(14,b.w*.84));h=w*.48
+    if(h>b.h-deckY-10){style='roof';w=Math.min(32,Math.max(14,b.w*.9));h=w*.48}
+   }
+   const face=signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
+   signs.push({b,style,sideDir,w,h,face})
   }
-  const face=signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
-  signs.push({b,style,sideDir,w,h,face})
+  // Window-sized street-canyon mini lightboxes projecting between buildings!
+  if(b.h>deckY+7&&b.w>=12&&hash(b.i,b.j,416)<.42){
+   const count=1+Math.floor(hash(b.i,b.j,417)*2.6)
+   for(let k=0;k<count;k++){
+    const mw=3.4+hash(b.i+k,b.j,418)*3.0,mh=mw*(.5+.15*hash(b.i,b.j+k,419))
+    const sideDir=hash(b.i+k,b.j,420)<.5?-1:1
+    const maxY=b.h-mh*.5-1.5,minY=deckY+mh*.5+3.5
+    if(maxY<=minY)continue
+    const my=minY+hash(b.i,b.j+k,421)*Math.min(26,maxY-minY)
+    const mz=(hash(b.i+k,b.j+k,422)-.5)*Math.max(2,b.d-4)
+    const face=signFaces[(signOffset+Math.floor(hash(b.i+k,b.j,423)*signFaces.length))%signFaces.length]
+    signs.push({b,style:'mini',sideDir,w:mw,h:mh,y:my,z:mz,face})
+   }
+  }
  }
 }
 function drawSigns(){
@@ -670,23 +684,36 @@ function drawSigns(){
   signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
   m.setMatrixAt(m.count++,signPart.premultiply(signPose))
  }
- function framedBox(w,h,depth,face,doubleSided){
-  const bd=.85,bt=depth+.38
+ function framedBox(w,h,depth,face,doubleSided,bd=.85){
+  const bt=depth+bd*.45
   // Recessed dark backing cabinet
-  part(signDark,0,0,-depth*.5,w+.2,h+.2,depth)
+  part(signDark,0,0,-depth*.5,w+.15,h+.15,depth)
   // Thick 3D steel surround bezel (top, bottom, left, right)
-  part(signSteel,0,h*.5+bd*.5,-depth*.5+.12,w+bd*2,bd,bt)
-  part(signSteel,0,-h*.5-bd*.5,-depth*.5+.12,w+bd*2,bd,bt)
-  part(signSteel,-w*.5-bd*.5,0,-depth*.5+.12,bd,h,bt)
-  part(signSteel,w*.5+bd*.5,0,-depth*.5+.12,bd,h,bt)
+  part(signSteel,0,h*.5+bd*.5,-depth*.5+bd*.14,w+bd*2,bd,bt)
+  part(signSteel,0,-h*.5-bd*.5,-depth*.5+bd*.14,w+bd*2,bd,bt)
+  part(signSteel,-w*.5-bd*.5,0,-depth*.5+bd*.14,bd,h,bt)
+  part(signSteel,w*.5+bd*.5,0,-depth*.5+bd*.14,bd,h,bt)
   // Front poster face recessed slightly inside bezel
   part(face,0,0,.04,w,h,1)
   if(doubleSided)part(face,0,0,-depth-.04,w,h,1,0,Math.PI)
  }
- for(const {b,style,sideDir,w,h,face} of signs){
+ for(const {b,style,sideDir,w,h,y:my,z:mz,face} of signs){
   const a=remnants.get(b.id)
   if(a&&age-a.start>=solidDelay)continue
-  if(style==='roof'){
+  if(style==='mini'){
+   // Window-sized double-sided street lightbox jutting out between buildings
+   const gap=.95,ox=sideDir*(b.w*.5+gap+w*.5)
+   signPose.makeTranslation(ox,my-b.h*.5,mz)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x+ox,my,b.z+mz)
+   framedBox(w,h,.62,face,true,.26)
+   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+gap*.5)
+   part(signDark,wallX,0,-.31,.45,h+.9,.95)
+   part(signSteel,armCx,h*.38,-.31,gap+.45,.26,.26)
+   part(signSteel,armCx,-h*.38,-.31,gap+.45,.26,.26)
+   part(bulbs,0,h*.5+.26,.18,w*.78,.11,.14)
+   part(bulbs,0,h*.5+.26,-.8,w*.78,.11,.14)
+  }else if(style==='roof'){
    // 1. Rooftop heavy steel truss billboard tower with concrete/steel plinths & catwalk
    const legH=5.2,y=b.h+legH+h*.5,z=b.d*.5-2.6
    signPose.makeTranslation(0,y-b.h*.5,z)
@@ -2293,9 +2320,8 @@ const I18N={
   swallowed:'被吞噬',
   crushed:'被碾碎',
   score:(m,t)=>'飞行里程 '+m+' 米　/　生存 '+t,
-  worksTitle:'广告展示',
   works:[
-   ['烟花大战','烟花塔防联机 · 免费游玩'],
+   ['烟花大战','烟花塔防 · 免费游玩'],
    ['烛光迷局：悲鸣','黑白手绘克苏鲁解谜'],
    ['【互动视频】窗边 | 微恐猎奇','B站微恐互动视频']
   ],
@@ -2315,7 +2341,6 @@ const I18N={
   swallowed:'SWALLOWED',
   crushed:'CRUSHED',
   score:(m,t)=>'FLIGHT '+m+' M　/　SURVIVED '+t,
-  worksTitle:"AD SHOWCASE",
   works:[
    ['Firework War','Free on Steam · Firework Tower Defense'],
    ['Candlelight: Lament','Steam · Lovecraftian Hand-Drawn Mystery'],
@@ -2367,7 +2392,6 @@ function applyLang(){
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.firstElementChild.textContent=lang==='zh'?'在这里投放广告 ＋':'Advertise here ＋'
  pitchBox.lastElementChild.textContent=lang==='zh'?'可选楼体巨幅海报、楼顶广告牌和暂停及结算页轮播。当前为示例展示，暂未开放预订。':'Wall posters, rooftop billboards and menu slides. Sample placements only. Booking opens later.'
- if(typeof worksTitle!=='undefined')worksTitle.textContent=L.worksTitle
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
