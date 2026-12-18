@@ -481,11 +481,37 @@ vec2 castSurface(vec2 q){
  return vec2(light,tone);
 }
 `
+// Solid facade zones in local bays and storeys, shared by glass, trim and collision.
+towers.geometry=box.clone()
+const zones=Array.from({length:4},(_,k)=>{
+ const a=new T.InstancedBufferAttribute(new Float32Array(8000*4),4)
+ towers.geometry.setAttribute('blank'+k,a)
+ return a
+})
+function layoutWalls(i,j,h,type,part=0){
+ const floors=Math.max(1,Math.round(h/3.75))
+ const chance=type==='industrial'?.68:type==='hotel'?.24:.38
+ for(let k=0;k<4;k++){
+  const seed=372+k*8+part*37
+  const dest=zones[k],idx=towers.count
+  if(hash(i,j,seed)>=chance){dest.setXYZW(idx,0,0,0,0);continue}
+  const style=hash(i,j,seed+1)
+  const width=style<.25?8:3+Math.floor(4*hash(i,j,seed+2))
+  const rows=Math.min(floors,style>.78?floors:5+Math.floor(hash(i,j,seed+3)*12))
+  const col=style>.78?(k%2?0:8-width):Math.floor(hash(i,j,seed+4)*(9-width))
+  const low=part?0:Math.min(20,floors-rows)
+  const row=low+Math.floor(hash(i,j,seed+5)*(floors-rows-low+1))
+  dest.setXYZW(idx,col,row,col+width,row+rows)
+ }
+}
 function weather(mat,glass){
  mat.onBeforeCompile=s=>{
  s.uniforms.grain={value:grit}
- const vars='varying vec3 wp,wn,extent;\n'
- s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ const vars='varying vec3 wp,wn,extent;\n'+(glass?'varying vec4 solid;varying float bayCoord;\n':'')
+ const bounds=glass?'attribute vec4 blank0,blank1,blank2,blank3;\n':''
+ s.vertexShader=bounds+vars+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ ${glass?`solid=normal.x<-.5?blank2:normal.x>.5?blank3:normal.z<0.?blank0:blank1;
+ bayCoord=((abs(normal.x)>.5?position.z:position.x)+.5)*8.;`:''}
  wp=(instanceMatrix*vec4(position,1.)).xyz;wn=normal;
  extent=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);`)
  s.fragmentShader=vars+'uniform sampler2D grain;\n'+castConcrete+s.fragmentShader.replace('#include <map_fragment>',`
@@ -507,7 +533,8 @@ function weather(mat,glass){
  vec3 concrete=vec3(.127,.129,.132)*stain*face*castShade;
  vec3 result=concrete;
  float jamb=min(border.x-.252,border.y-.235);
- if(jamb>0.){
+ bool sealedBay=bayCoord>=solid.x&&bayCoord<solid.z&&st.y>=solid.y&&st.y<solid.w;
+ if(jamb>0.&&!sealedBay){
  vec3 skyLight=vec3(.018,.024,.032)*(.45+.55*r);
  float shade=smoothstep(.012,.057,jamb)*smoothstep(.235,.34,1.-u.y);
  float curtain=.65+.35*abs(sin(u.x*41.+r*11.));
@@ -550,11 +577,15 @@ function facade({x,z,w,d,h,i,j,id}){
  for(let axis=0;axis<2;axis++)for(let side of [-1,1]){
  if(side*(axis?x-p.x:z-p.z)>32)continue
  let width=axis?d:w,depth=axis?w:d,bay=width/8
+ const zone=zones[axis*2+(side>0?1:0)],slot=towers.count
+ const left=zone.getX(slot),bottom=zone.getY(slot),right=zone.getZ(slot),top=zone.getW(slot)
  // Local coordinates run across, up and out from each wall.
  function piece(u,y,out,a,b,c,col){
  let o=side*(depth/2+out)
  if(ribs.count<ribs.instanceMatrix.count)put(ribs,x+(axis?o:u),y,z+(axis?u:o),axis?c:a,b,axis?a:c,col)
  }
+ // Cover the projecting rails with one continuous cast panel.
+ if(right>left)piece(((left+right)*.5-4)*bay,(bottom+top)*fh*.5,.245,(right-left)*bay,(top-bottom)*fh,.55,cement)
  for(let k=0;k<=8;k++){
  let outer=k===0||k===8
  piece((k-4)*bay*(outer?.956:1),h/2,.126,bay*.49,h,.26,cement)
@@ -565,6 +596,7 @@ function facade({x,z,w,d,h,i,j,id}){
  let close=range<68
  for(let n=0;n<floors;n++){
  let y=n*fh
+ const solidRow=n>=bottom&&n<top
  piece(0,y+.115*fh,.125,width,fh*.23,.255,cement)
  piece(0,y+.885*fh,.125,width,fh*.23,.255,cement)
  piece(0,y+.045,.22,width+.21,.126,.32,iron)
@@ -572,11 +604,12 @@ function facade({x,z,w,d,h,i,j,id}){
  if(range>100&&n%2===0)continue
  let detail=close&&Math.abs(p.y-y)<37
  if(detail)for(let m=0;m<8;m++){
+ if(solidRow&&m>=left&&m<right)continue
  let u=(m-3.5)*bay
  piece(u,y+.235*fh,.22,.56*bay,.105,.48,0x979591)
  piece(u,y+.765*fh,.18,.56*bay,.105,.37,iron)
  piece(u,y+.5*fh,.056,.07,.61*fh,.13,iron)
- if(hash(i+m,j,n)>.76){
+ if(hash(i+m,j,n)>.76&&!(solidRow&&m+1===left)){
  let ac=u+bay*.49
  piece(ac,y+1.14,.47,1,.67,.51,0x9c9990)
  piece(ac,y+1.14,.74,.87,.52,.04,iron)
@@ -585,6 +618,7 @@ function facade({x,z,w,d,h,i,j,id}){
  }}
  if(n===0||axis&&style<.46)continue
  for(let m of (style>.66?[1,4,6]:[1,6])){
+ if(solidRow&&m>=left&&m<right)continue
  let u=(m-3.5)*bay,span=bay*1.14
  let level=y+.33
  piece(u,level-.13,1.13,span,.26,2.29,cement)
@@ -615,6 +649,7 @@ function rebuild(){
  }
  for(let {x,z,w,h,d,type,i,j,id} of byId.values()){
  let first=ribs.count
+ layoutWalls(i,j,h,type)
  facade({x,z,w,d,h,i,j,id})
  if(ribs.count>first)facadeRanges.set(id,[first,ribs.count])
  put(towers,x,h/2,z,w,h,d)
@@ -624,8 +659,10 @@ function rebuild(){
   if(!extras){extras=[];balconies.set(id,extras)}
   extras.push(new T.Box3().setFromCenterAndSize(V(cx,cy,cz),V(bw,bh,bd)))
  }
+ let part=0
  const addTower=(cx,cy,cz,bw,bh,bd)=>{
   if(towers.count>=7985)return
+  layoutWalls(i,j,bh,type,++part)
   put(towers,cx,cy,cz,bw,bh,bd);addBox(cx,cy,cz,bw,bh,bd)
  }
  let topY=h,topW=w,topD=d
@@ -812,6 +849,7 @@ function rebuild(){
   }
  }
  }
+ for(const a of zones)a.needsUpdate=true
  finish(ribs);finish(towers);finish(trim)
 }
 function city(){
@@ -2184,7 +2222,7 @@ mirrorGlass.onBeforeCompile=s=>{
  wall.onBeforeCompile(s)
  s.fragmentShader=s.fragmentShader.replace('void main() {','void main() { if(wp.y<83.0) discard;')
 }
-const mirrorCity=new T.InstancedMesh(box,mirrorGlass,1)
+const mirrorCity=new T.InstancedMesh(towers.geometry,mirrorGlass,1)
 mirrorCity.instanceMatrix=towers.instanceMatrix;mirrorCity.frustumCulled=false
 mirrorScene.add(mirrorCity)
 const flowVars={
