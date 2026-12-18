@@ -225,8 +225,11 @@ function building(i,j){
  if(!i&&!j){type='std';w=d=30;h=120}
  if(Math.abs(i)<=1&&j>0&&j<=3){type='shop';w=20;d=20;h=86+hash(i,j,4)*14}
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
+ // 1/1000 rare colossal sky-piercing megatower reaching up into the lightning clouds!
  if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
-   type='spire';h=normalMax*(1.35+.35*hash(i,j,182))
+   type='monolith'
+   w=42+hash(i,j,183)*8;d=42+hash(i,j,184)*8
+   h=660+hash(i,j,182)*160
  }
  let x=i*55,z=j*55
  return {i,j,x,z,w,h,d,type,cbd,id:i+','+j,b:new T.Box3(V(x-w/2,0,z-d/2),V(x+w/2,h,z+d/2))}
@@ -825,7 +828,33 @@ function rebuild(){
   put(towers,cx,cy,cz,bw,bh,bd);addBox(cx,cy,cz,bw,bh,bd)
  }
  let topX=x,topZ=z,topY=h,topW=w,topD=d,allowPenthouse=true
- if(type==='mega'){
+ if(type==='monolith'){
+  // Colossal sky-piercing monolith reaching ~860-1060m into the lightning clouds!
+  allowPenthouse=false
+  // Heavy flared buttress plinth at lower-mid section
+  let bw=Math.min(52,w+6),bd=Math.min(52,d+6)
+  addTower(x,deckY+75,z,bw,150,bd)
+  // Massive structural dark rings + eerie faint high-altitude beacon bands every ~140m
+  if(trim.count<7950){
+   for(let ry=deckY+150;ry<h-20;ry+=135){
+    put(trim,x,ry,z,w+2.8,3.6,d+2.8,0x1a222d)
+    put(trim,x,ry+2.4,z,w+3.1,1.1,d+3.1,ry>h*.6?0xb8291e:0x3f88a8)
+   }
+  }
+  // 4 monumental stepped upper tiers piercing into the storm canopy (no thin poles!)
+  let curY=h,curW=w,curD=d
+  for(let tier=0;tier<4;tier++){
+   curW*=.74;curD*=.74
+   let th=52+tier*10+hash(i+tier,j,185)*18
+   addTower(x,curY+th*.5,z,curW,th,curD)
+   if(trim.count<7970){
+    put(trim,x,curY+1.4,z,curW+2.2,2.8,curD+2.2,0x1d2633)
+    put(trim,x,curY+th-.8,z,curW+1.4,1.2,curD+1.4,tier>=2?0xd93224:0x4ea6c8)
+   }
+   curY+=th
+  }
+  topY=curY;topW=curW;topD=curD
+ }else if(type==='mega'){
   // Colossal 8-9x mega-complex: wide stepped podium + multiple rising towers/halls (no poles!)
   let p1w=w*.78,p1d=d*.78,p1h=18+hash(i,j,61)*18
   addTower(x,h+p1h*.5,z,p1w,p1h,p1d)
