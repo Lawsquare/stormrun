@@ -738,13 +738,14 @@ function makeCrawler(){
   m.setMatrixAt(m.count,mat);m.setColorAt(m.count++,color.setHex(c))
  }
  let lastZ,slowTime
+ const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
  const point=(i,z,x)=>V(x+(i%2?1:-1)*[158,273,213][i>>1],deckY,z+[162,333,535][i>>1])
  function resetHunt(){
   next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
-  lastZ=p.z;slowTime=0;root.set(0,260,p.z+450);legs.length=0
+  lastZ=p.z;slowTime=0;root.set(0,260,p.z+450+openingGap(0));legs.length=0
   for(let i=0;i<6;i++){
-   let foot=point(i,p.z,p.x)
+   let foot=point(i,p.z+openingGap(0),p.x)
    legs.push({foot,from:foot.clone(),goal:foot.clone(),start:-5,due:.22+((i*5)%6)*.55})
   }
  }
@@ -787,7 +788,7 @@ function makeCrawler(){
   lastZ=p.z
   slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/6))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+450-177*closing-root.z)*pace
+  root.z+=(p.z+450+openingGap(age)-177*closing-root.z)*pace
   root.y+=(Math.max(236,p.y+72)-root.y)*pace
   if(age>=next&&slowTime>=5.5)lock()
   for(let i=0;i<6;i++){
@@ -802,7 +803,7 @@ function makeCrawler(){
    }
    if(age>=l.due){
     l.start=age;l.due=age+3.3;l.from.copy(l.foot)
-    l.goal.copy(point(i,p.z-136*closing+22*Math.sin(age+i),p.x))
+    l.goal.copy(point(i,p.z+openingGap(age+1.38)-136*closing+22*Math.sin(age+i),p.x))
     l.goal.x+=38*Math.cos(age*1.5+i)-(i<2?(i%2?1:-1)*66*closing:0)
    }
    let u=clamp((age-l.start)/1.38)
