@@ -681,7 +681,7 @@ function updateLightning(){
  }
 }
 // Compensate for applying gravity before movement at 120 Hz.
-const jumpSpeed=Math.sqrt(2*31*100)+31/240
+const jumpSpeed=Math.sqrt(2*31*60)+31/240
 let coasting=false,jumpsLeft=2
 // Each foot has its own planted world position, swing arc and landing clock.
 function makeCrawler(){
