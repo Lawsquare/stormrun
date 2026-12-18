@@ -186,11 +186,11 @@ let sky=shader(new T.SphereGeometry(1400,40,24),`
  c=mix(vec3(.067,.086,.113),c,smoothstep(.0,.18+.12*lowCloud,d.y));
  if(lightning>.001&&dot(d.xz,boltAxis)>0.){
  float x=dot(d.xz,vec2(-boltAxis.y,boltAxis.x)),h=d.y;
- float halo=exp(-3.2*x*x-4.5*(h-.68)*(h-.68));
- vec2 uv=vec2(.5+atan(x,dot(d.xz,boltAxis))*.5,asin(h));
+ float halo=exp(-2.6*x*x-4.2*(h-.66)*(h-.66));
+ vec2 uv=vec2(.5+atan(x,dot(d.xz,boltAxis))*.46,clamp((asin(h)-.26)/1.08,0.,1.));
  float line=texture2D(boltMap,uv).a;
- float veil=smoothstep(.02,.18,h)*(1.-smoothstep(.88,1.,h))*(1.-smoothstep(.46,.5,abs(uv.x-.5)));
- c+=vec3(.68,.84,1.)*lightning*(halo*(.26+.92*gap)+veil*line*4.2);
+ float veil=smoothstep(.24,.44,h)*(1.-smoothstep(.92,1.,h))*(1.-smoothstep(.45,.5,abs(uv.x-.5)));
+ c+=vec3(.68,.84,1.)*lightning*(halo*(.28+.95*gap)+veil*line*4.4);
  }
  gl_FragColor=vec4(c,1.);`,{side:T.BackSide})
 let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys={},hook,hover,age,dead,blocks,particles,cell
@@ -1282,88 +1282,41 @@ function enableThunder(){
  }catch{sound=null}
 }
 const strikeLight={value:0}
-const nearBoltMat=new T.MeshBasicMaterial({color:0xdff4ff,transparent:true,opacity:0,fog:false,depthWrite:false})
-const nearBolt=batch(nearBoltMat,64)
-nearBolt.count=0
-const boltUp=V(0,1,0),boltQuat=new T.Quaternion(),boltDir=V(),boltMid=V(),boltScale=V(),boltMat4=new T.Matrix4()
-function buildNearBolt(angle){
- nearBolt.count=0
- const dist=48+Math.random()*72
- const gx=p.x-Math.sin(angle)*dist,gz=p.z-Math.cos(angle)*dist
- const topY=Math.max(p.y+280,380),botY=deckY-2
- function seg(a,b,rad){
-  if(nearBolt.count>=64)return
-  boltDir.subVectors(b,a)
-  const len=boltDir.length();if(len<.1)return
-  boltMid.addVectors(a,b).multiplyScalar(.5)
-  boltQuat.setFromUnitVectors(boltUp,boltDir.normalize())
-  boltScale.set(rad,len*1.04,rad)
-  boltMat4.compose(boltMid,boltQuat,boltScale)
-  nearBolt.setMatrixAt(nearBolt.count++,boltMat4)
- }
- const mainPts=[]
- const steps=14
- for(let i=0;i<=steps;i++){
-  const f=i/steps,jag=(i===0||i===steps)?0:(1-f*.4)*22
-  mainPts.push(V(gx+(Math.random()-.5)*jag,topY+(botY-topY)*f,gz+(Math.random()-.5)*jag))
- }
- for(let i=0;i<steps;i++)seg(mainPts[i],mainPts[i+1],1.25-.45*(i/steps))
- // Add 4 overhead jagged branches for menacing close-range sky-cracking look
- for(let b=0;b<4;b++){
-  const idx=2+Math.floor(Math.random()*7)
-  let cur=mainPts[idx].clone()
-  const bx=(Math.random()-.5)*28,bz=(Math.random()-.5)*28
-  for(let k=0;k<4;k++){
-   const nxt=cur.clone().add(V(bx*.45+(Math.random()-.5)*14,-22-Math.random()*18,bz*.45+(Math.random()-.5)*14))
-   seg(cur,nxt,.52-.1*k)
-   cur=nxt
-  }
- }
- finish(nearBolt)
-}
 let strikeFrames=0,boltShakeAt=-10
 function updateLightning(){
  strikeLight.value=0
  lightning.value=0
- nearBoltMat.opacity=0
- if(mode!=='play'){nearBolt.visible=false;return}
+ if(mode!=='play')return
  if(age>=nextBolt){
- const angle=yaw+(Math.random()-.5)*1.15
+ const angle=yaw+(Math.random()-.5)*1.25
  boltAxis.value.set(-Math.sin(angle),-Math.cos(angle))
  buildStorm()
- buildNearBolt(angle)
  strikeFrames=3
- stormDistance=.04+Math.random()*.22
- boltAt=age;nextBolt=age+7+Math.random()*11;thunderAt=boltAt+spreadTime+.03+stormDistance*.16
+ stormDistance=.06+Math.random()*.24
+ boltAt=age;nextBolt=age+7+Math.random()*11;thunderAt=boltAt+spreadTime+.05+stormDistance*.18
  }
  const u=age-boltAt
  // Count displayed frames, independent of the physics step and refresh rate.
  if(u>=spreadTime&&strikeFrames>0){
- strikeLight.value=strikeFrames===3?1.25:strikeFrames===2?.95:.55
+ strikeLight.value=strikeFrames===3?1.15:strikeFrames===2?.82:.45
  if(strikeFrames===3)boltShakeAt=age
  strikeFrames--
  }
  if(u<2)paintStorm(u)
  const post=u-spreadTime
- const nearVis=post>=0&&post<.42
- nearBolt.visible=nearVis
- if(nearVis){
-  const flicker=post<.08?1:(post<.18?.35:(post<.26?.92:Math.max(0,1-(post-.26)/.16)))
-  nearBoltMat.opacity=flicker
- }
  const shakeT=age-boltShakeAt
- if(shakeT>=0&&shakeT<.28){
-  const amp=.018*(1-shakeT/.28)
-  C.rotation.x+=amp*Math.sin(shakeT*95)
-  C.rotation.z+=amp*.6*Math.cos(shakeT*115)
+ if(shakeT>=0&&shakeT<.22){
+  const amp=.009*(1-shakeT/.22)
+  C.rotation.x+=amp*Math.sin(shakeT*90)
+  C.rotation.z+=amp*.5*Math.cos(shakeT*110)
  }
  lightning.value=(1-.22*stormDistance)*(u<spreadTime?.22+.36*u/spreadTime:Math.exp(-Math.max(0,post-.09)*4.8))
  if(age>=thunderAt){
  thunderAt=Infinity
  if(!sound||!rumble)return
  const src=sound.createBufferSource(),volume=sound.createGain()
- src.buffer=rumble;src.playbackRate.value=1.18-.2*stormDistance
- volume.gain.value=.92-.35*stormDistance
+ src.buffer=rumble;src.playbackRate.value=1.16-.2*stormDistance
+ volume.gain.value=.9-.35*stormDistance
  src.connect(volume).connect(sound.destination);src.start();playingThunder=src
  }
 }
