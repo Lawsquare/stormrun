@@ -626,51 +626,128 @@ function facade({x,z,w,d,h,i,j,id}){
 ﻿// Reuse a single texture per campaign and batch the frames and light bars.
 const signFaces=Array.from(document.querySelectorAll('.work-thumb img'),img=>{
  const map=new T.TextureLoader().load(img.src)
+ map.colorSpace=T.SRGBColorSpace
  map.anisotropy=Math.min(4,R.capabilities.getMaxAnisotropy())
- const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xc3cbd0}),300)
+ const m=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,color:0xd2dce2}),360)
  m.frustumCulled=false;S.add(m);return m
 })
-const signSteel=batch(new T.MeshLambertMaterial({color:0x374453}),3500)
-const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),900)
-const signMeshes=[...signFaces,signSteel,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
+const signSteel=batch(new T.MeshLambertMaterial({color:0x2b3643}),6000)
+const signDark=batch(new T.MeshLambertMaterial({color:0x171f28}),3000)
+const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),1200)
+const signMeshes=[...signFaces,signSteel,signDark,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
 let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
 function planSigns(byId){
  signs=[]
  for(const b of byId.values()){
-  if(!b.j||Math.abs(b.x-p.x)>390)continue
+  if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
-  if(!feature&&(b.h<94||b.w<19||hash(b.i,b.j,411)>.15))continue
-  const roof=feature?!b.i:b.h<113||hash(b.i,b.j,412)<.48
-  const w=feature&&roof?30:Math.min(roof?38:65,b.w*(roof?1.04:.93)),h=w*.49
-  signs.push({b,roof,w,h,face:signFaces[(signOffset+(feature?b.i:Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]})
+  if(!feature&&(b.h<93||b.w<15||hash(b.i,b.j,411)>.20))continue
+  const roll=hash(b.i,b.j,412)
+  // 3 structural 3D billboard types: rooftop truss tower, cantilevered street-side lightbox, heavy wall-mounted frame
+  let style=feature?(!b.i?'roof':'side'):(b.h<112?'roof':(roll<.34?'roof':(roll<.70?'side':'wall')))
+  let sideDir=hash(b.i,b.j,414)<.5?-1:1
+  if(feature&&b.i===1)sideDir=-1
+  let w,h
+  if(style==='roof'){
+   w=Math.min(34,Math.max(14,b.w*.92));h=w*.48
+  }else if(style==='side'){
+   // Projecting out between buildings into the street canyon
+   w=Math.min(22,Math.max(11,13+hash(b.i,b.j,415)*9));h=w*.48
+  }else{
+   w=Math.min(44,Math.max(14,b.w*.84));h=w*.48
+   if(h>b.h-deckY-10){style='roof';w=Math.min(32,Math.max(14,b.w*.9));h=w*.48}
+  }
+  const face=signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
+  signs.push({b,style,sideDir,w,h,face})
  }
 }
 function drawSigns(){
  for(const m of signMeshes)m.count=0
- function part(m,x,y,z,w,h,d,angle=0){
+ function part(m,x,y,z,w,h,d,rz=0,ry=0){
   if(m.count>=m.instanceMatrix.count)return
-  signPart.makeRotationZ(angle).scale(tmpV.set(w,h,d)).setPosition(x,y,z)
+  if(ry)signPart.makeRotationY(ry)
+  else signPart.makeRotationZ(rz)
+  signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
   m.setMatrixAt(m.count++,signPart.premultiply(signPose))
  }
- for(const {b,roof,w,h,face} of signs){
+ function framedBox(w,h,depth,face,doubleSided){
+  const bd=.85,bt=depth+.38
+  // Recessed dark backing cabinet
+  part(signDark,0,0,-depth*.5,w+.2,h+.2,depth)
+  // Thick 3D steel surround bezel (top, bottom, left, right)
+  part(signSteel,0,h*.5+bd*.5,-depth*.5+.12,w+bd*2,bd,bt)
+  part(signSteel,0,-h*.5-bd*.5,-depth*.5+.12,w+bd*2,bd,bt)
+  part(signSteel,-w*.5-bd*.5,0,-depth*.5+.12,bd,h,bt)
+  part(signSteel,w*.5+bd*.5,0,-depth*.5+.12,bd,h,bt)
+  // Front poster face recessed slightly inside bezel
+  part(face,0,0,.04,w,h,1)
+  if(doubleSided)part(face,0,0,-depth-.04,w,h,1,0,Math.PI)
+ }
+ for(const {b,style,sideDir,w,h,face} of signs){
   const a=remnants.get(b.id)
   if(a&&age-a.start>=solidDelay)continue
-  const y=roof?b.h+4+h/2:b.h-h/2-1,z=b.d/2+(roof?-1:3)
-  const offset=(!b.i&&b.j===-2)?-18:0
-  signPose.makeTranslation(offset,y-b.h/2,z)
-  if(a)signPose.premultiply(a.parts[0].matrix)
-  else signPose.setPosition(b.x+offset,y,b.z+z)
-  part(signSteel,0,0,-.37,w+.65,h+.65,.68)
-  part(face,0,0,.01,w,h,1)
-  for(const side of [-1,1]){
-   const x=offset?18+side*7:side*Math.min(w*.34,b.w*.4)
-   if(roof){
-    part(signSteel,x,-h/2-2,0,.55,4.6,.7)
-    part(signSteel,(x-offset)*.5,-h/2-2,0,.28,Math.hypot(x+offset,4),.36,-Math.atan((x+offset)/4))
-    if(offset)part(signSteel,5,-h/2,0,41,.5,.65)
-   }else part(signSteel,x,0,-1.85,.6,h,3.5)
-   part(signSteel,x,h/2+.46,.58,.32,.38,1.9)
-   part(bulbs,x,h/2+.24,1.44,2.6,.23,.45)
+  if(style==='roof'){
+   // 1. Rooftop heavy steel truss billboard tower with concrete/steel plinths & catwalk
+   const legH=5.2,y=b.h+legH+h*.5,z=b.d*.5-2.6
+   signPose.makeTranslation(0,y-b.h*.5,z)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x,y,b.z+z)
+   framedBox(w,h,2.1,face,false)
+   // Catwalk deck under billboard
+   part(signSteel,0,-h*.5-1.15,.65,w+2.2,.45,2.2)
+   const spanX=Math.min(w*.34,b.w*.36)
+   for(const s of [-1,1]){
+    const lx=s*spanX
+    // Heavy base plinth anchored on roof + main steel column + rear diagonal buttress
+    part(signDark,lx,-h*.5-legH+.75,-1.0,2.2,1.5,2.6)
+    part(signSteel,lx,-h*.5-legH*.5,-1.0,.95,legH,.95)
+    part(signSteel,lx,-h*.5-legH*.5,-2.8,.55,legH*1.12,.55)
+    // Top floodlight arm + glowing lamp bar
+    part(signSteel,lx,h*.5+.95,1.2,.36,.36,2.8)
+    part(bulbs,lx,h*.5+.7,2.35,3.2,.26,.48)
+   }
+   // X-bracing cross truss between the two rooftop columns
+   const diagLen=Math.hypot(spanX*2,legH),ang=Math.atan2(spanX*2,legH)
+   part(signSteel,0,-h*.5-legH*.5,-1.0,.35,diagLen,.35,ang)
+   part(signSteel,0,-h*.5-legH*.5,-1.0,.35,diagLen,.35,-ang)
+  }else if(style==='side'){
+   // 2. Cantilevered double-sided lightbox projecting out from the building flank into the street!
+   const gap=2.4,ox=sideDir*(b.w*.5+gap+w*.5)
+   const y=Math.max(deckY+h*.5+6,Math.min(b.h-h*.5-3,b.h*.72))
+   const z=b.d*.22
+   signPose.makeTranslation(ox,y-b.h*.5,z)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x+ox,y,b.z+z)
+   framedBox(w,h,1.6,face,true)
+   // Heavy wall anchor plate + top/bottom cantilevered I-beams + diagonal gusset strut into the building wall
+   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+gap*.5)
+   part(signDark,wallX,0,-.8,1.2,h+3.2,2.4)
+   part(signSteel,armCx,h*.42,-.8,gap+1.2,.85,.85)
+   part(signSteel,armCx,-h*.42,-.8,gap+1.2,.85,.85)
+   // Angled bottom support brace anchoring into wall below
+   const strutLen=Math.hypot(gap+2.2,3.4),strutAng=sideDir*Math.atan2(3.4,gap+2.2)
+   part(signSteel,armCx,-h*.5-1.6,-.8,strutLen,.5,.5,strutAng)
+   // Top light bars on both front & back faces
+   part(bulbs,0,h*.5+.95,.55,w*.72,.22,.32)
+   part(bulbs,0,h*.5+.95,-2.15,w*.72,.22,.32)
+  }else{
+   // 3. Heavy stand-off architectural steel wall frame (clearly offset from facade, never flat paper!)
+   const standOff=2.2,y=Math.max(deckY+h*.5+8,b.h-h*.5-4),z=b.d*.5+standOff
+   signPose.makeTranslation(0,y-b.h*.5,z)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x,y,b.z+z)
+   framedBox(w,h,1.5,face,false)
+   // Maintenance catwalk along bottom + 4 stand-off steel arms bolted into the building facade
+   part(signSteel,0,-h*.5-1.1,.4,w+1.8,.45,2.0)
+   for(const sx of [-.38,0,.38]){
+    const lx=sx*w
+    part(signSteel,lx,h*.36,-1.5-standOff*.5,.7,.7,standOff+1.2)
+    part(signSteel,lx,-h*.36,-1.5-standOff*.5,.7,.7,standOff+1.2)
+    if(sx!==0){
+     part(signSteel,lx,h*.5+.95,1.1,.34,.34,2.5)
+     part(bulbs,lx,h*.5+.7,2.15,3.0,.24,.45)
+    }
+   }
   }
  }
  for(const m of signMeshes){m.instanceMatrix.clearUpdateRanges?.();m.instanceMatrix.addUpdateRange?.(0,m.count*16);finish(m)}
@@ -786,12 +863,6 @@ function rebuild(){
  }else if(type==='shop'){
   if(trim.count<7975){
    put(trim,x,h+.5,z,w+.6,1,d+.6,0x2a333e)
-   if(hash(i,j,114)<.32){
-    let side=hash(i,j,70)>.5,signCol=[0x9c3228,0x296b7a,0xa66a24,0x495b70][Math.floor(hash(i,j,71)*4)]
-    let sw=side?w*.58:.55,sd=side?.55:d*.58,sh=4.5+hash(i,j,72)*4.2
-    let sx=side?x:x+(hash(i,j,73)>.5?1:-1)*(w*.36),sz=side?z+(hash(i,j,73)>.5?1:-1)*(d*.36):z
-    put(trim,sx,h+sh*.5+1,sz,sw,sh,sd,signCol)
-   }
   }
   if(hash(i,j,115)<.55){
    let pw=Math.min(w*.45,4.5+hash(i,j,74)*4.5),pd=Math.min(d*.45,4+hash(i,j,75)*4.5),ph=2.8+hash(i,j,76)*2.6
