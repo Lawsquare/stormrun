@@ -37,14 +37,9 @@ strong{font:italic bold 36px monospace}
 #thumbs button:hover,#thumbs button[aria-pressed=true]{opacity:1}
 #thumbs button[aria-pressed=true]{box-shadow:0 0 0 2px #88edff}
 .ad-strip button:focus-visible{outline:2px solid white;outline-offset:3px}
-#pitchBox{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;text-decoration:none;color:#d6eef8;background:rgba(8,21,34,.78);border:1px solid rgba(184,235,255,.26);font-size:13px;letter-spacing:.6px;transition:background .18s ease,border-color .18s ease,color .18s ease}
-#pitchBox:hover{background:rgba(15,36,54,.92);border-color:rgba(155,246,255,.65);color:#fff}
+#pitchBox{display:block;padding:10px 16px;text-align:center;text-decoration:none;font:700 14px/1.4 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:1px;color:#e6f7ff;background:rgba(8,21,34,.82);border:1px solid rgba(184,235,255,.32);transition:background .18s ease,border-color .18s ease,color .18s ease}
+#pitchBox:hover{background:#9bf6ff;border-color:#9bf6ff;color:#061420}
 #pitchBox:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.pitch-main{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap}
-.pitch-title{font-weight:700;color:#eaf9ff}
-.pitch-sub{font:12px monospace,"Microsoft YaHei",sans-serif;color:#89b2c6}
-.pitch-go{flex:none;font:13px monospace;color:#9bf6ff;transition:transform .18s ease}
-#pitchBox:hover .pitch-go{transform:translate(2px,-1px)}
 #menu:has(#moreWorks:not([hidden])){overflow-y:auto;align-items:center}
 @media(max-width:760px){main{flex-direction:column;overflow:auto}main section{margin-top:auto;width:100%}#moreWorks{width:min(100%,470px)}h1{font-size:46px}}
 @media(max-height:540px){#moreWorks{margin-block:auto}h1{font-size:44px}}
@@ -79,7 +74,7 @@ strong{font:italic bold 36px monospace}
     <div id="thumbs"></div>
     <button id="adNext" type="button" aria-label="下一条广告"></button>
   </div>
-  <a id="pitchBox" target="_blank" rel="noopener noreferrer"><span class="pitch-main"><span class="pitch-title"></span><span class="pitch-sub"></span></span><span class="pitch-go">↗</span></a></aside>
+  <a id="pitchBox" target="_blank" rel="noopener noreferrer"></a></aside>
 </main>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -2729,8 +2724,7 @@ function applyLang(){
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
- pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'在这里投放广告':'Advertise here'
- pitchBox.querySelector('.pitch-sub').textContent=lang==='zh'?'· 30天 ¥35 起':'· 30 days from $4.99'
+ pitchBox.textContent=lang==='zh'?'把你的作品挂上摩天大楼':'Put your art on the skyline'
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]

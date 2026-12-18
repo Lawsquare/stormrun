@@ -2636,8 +2636,7 @@ function applyLang(){
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
- pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'在这里投放广告':'Advertise here'
- pitchBox.querySelector('.pitch-sub').textContent=lang==='zh'?'· 30天 ¥35 起':'· 30 days from $4.99'
+ pitchBox.textContent=lang==='zh'?'把你的作品挂上摩天大楼':'Put your art on the skyline'
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
