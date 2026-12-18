@@ -681,8 +681,9 @@ function updateLightning(){
  }
 }
 // Compensate for applying gravity before movement at 120 Hz.
-const jumpSpeed=Math.sqrt(2*31*30)+31/240
+const jumpSpeed=Math.sqrt(2*31*100)+31/240
 let coasting=false,jumpsLeft=2
+const crawler=makeCrawler()
 function reset(){
  strikeFrames=0;strikeLight.value=0
  playingThunder?.stop();nextBolt=4+Math.random()*5;boltAt=-10;thunderAt=Infinity;stormDistance=1
@@ -694,6 +695,7 @@ function reset(){
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
  flight=0;front=initialRear;bits.count=0;safeUntil=0
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
+ crawler.reset()
 }
 function erased(b){return dead.has(b.id)||b.b.min.z>front+195}
 ground.visible=false
@@ -1029,6 +1031,8 @@ function shoot(dt){
 function step(dt){
  if(mode!=='play')return
  age+=dt;storm(dt)
+ crawler.tick(dt)
+ if(mode!=='play')return
  if(hook&&!hook.hit)shoot(dt)
  if(hook&&(dead.has(hook.id)||(hook.tile&&!intact(hook.tile))))releaseGrip()
  checkFlood()
@@ -1182,6 +1186,7 @@ function draw(t){
  g.strokeStyle='rgba(164,231,255,'+Math.random()*.38*speed+')';g.beginPath();g.moveTo(x*k,y*k);g.lineTo(x*(k+.4),y*(k+.4));g.stroke()}
  g.restore()}
  cable(t)
+ crawler.warning()
  g.save();g.translate(W/2,H/2);g.strokeStyle='#dcffff';g.lineWidth=2;g.shadowColor='black';g.shadowBlur=4
  for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(7,0);g.lineTo(13,0);g.stroke()}
  g.fillStyle='#aaffff';g.fillRect(-1,-1,3,3);g.restore()
@@ -1625,6 +1630,7 @@ function frame(now){
  C.fov=75+speed*41;C.updateProjectionMatrix()
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
  if(mode==='intro'){C.position.set(26,163,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
+ crawler.render()
  C.updateMatrixWorld()
  if(mode==='play')weapon(time.value)
  towLine()
