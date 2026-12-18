@@ -810,6 +810,27 @@ function makeSfx(ctx){
  master.gain.value=1.0
  comp.threshold.value=-8;comp.ratio.value=4;comp.knee.value=6;comp.attack.value=.003;comp.release.value=.15
  master.connect(comp).connect(ctx.destination)
+ // Urban canyon stereo reverb for colossal weight & spatial depth
+ const revLen=Math.floor(ctx.sampleRate*1.85),ir=ctx.createBuffer(2,revLen,ctx.sampleRate)
+ for(let c=0;c<2;c++){
+  const d=ir.getChannelData(c);let lp=0
+  for(let i=0;i<revLen;i++){
+   const u=i/revLen,env=Math.pow(1-u,2.7)*(i<ctx.sampleRate*.025?i/(ctx.sampleRate*.025):1)
+   const n=Math.random()*2-1
+   lp+=(n-lp)*(.24-.17*u)
+   d[i]=lp*env
+  }
+  for(const [ms,amp] of [[38,.42],[82,.31],[145,.22],[230,.15]]){
+   const idx=Math.floor(ctx.sampleRate*(ms+c*9)/1000)
+   if(idx<revLen)d[idx]+=amp*(c?-.85:.85)
+  }
+ }
+ const reverb=ctx.createConvolver();reverb.buffer=ir
+ const revLP=ctx.createBiquadFilter();revLP.type='lowpass';revLP.frequency.value=1350
+ const revOut=ctx.createGain();revOut.gain.value=.82
+ reverb.connect(revLP).connect(revOut).connect(master)
+ const subBoost=ctx.createBiquadFilter();subBoost.type='lowshelf';subBoost.frequency.value=135;subBoost.gain.value=6.5
+ subBoost.connect(master)
  const bufs={}
  const zipGain=ctx.createGain();zipGain.gain.value=0;zipGain.connect(master)
  let zipSrc=null
@@ -833,22 +854,29 @@ function makeSfx(ctx){
   }catch{}
  }
  load('fire');load('zip');load('jump');load('grab');load('step')
- function play(name,vol,rate,pan=0){
+ function play(name,vol,rate,pan=0,wet=0,heavyBus=false){
   const b=bufs[name];if(!b)return
   const s=ctx.createBufferSource(),g=ctx.createGain()
   s.buffer=b;s.playbackRate.value=rate
   g.gain.value=vol
+  const dest=heavyBus?subBoost:master
+  let out=g
   if(pan&&ctx.createStereoPanner){
    const p=ctx.createStereoPanner();p.pan.value=pan
-   s.connect(g).connect(p).connect(master)
-  }else s.connect(g).connect(master)
+   g.connect(p);out=p
+  }
+  s.connect(g);out.connect(dest)
+  if(wet>0){
+   const wg=ctx.createGain();wg.gain.value=wet
+   out.connect(wg).connect(reverb)
+  }
   s.start()
  }
  return {
   fire(){play('fire',1.15,.96+Math.random()*.08)},
   jump(air){play('jump',air?.75:.88,(air?1.12:.95)+Math.random()*.06)},
-  grab(caught){play('grab',caught?1.25:.85,caught?.84:1+Math.random()*.06)},
-  step(pan,heavy,near=1){play('step',heavy?1.25:(.28+.48*near),heavy?.78:.9+Math.random()*.14,pan)},
+  grab(caught){play('grab',caught?1.25:.85,caught?.84:1+Math.random()*.06,0,.28)},
+  step(pan,heavy,near=1){play('step',heavy?1.35:(.38+.54*near),heavy?.64:.76+Math.random()*.1,pan,heavy?.85:.68,true)},
   zip(level){
    const t=ctx.currentTime,active=level>.01
    const vol=active?(level>.6?.72*level:.28):0
