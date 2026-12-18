@@ -649,14 +649,44 @@ function planSigns(byId){
  signs=[]
  const pool=new Map(byId)
  for(const [id,a] of remnants)if(!pool.has(id)&&age-a.start<fadeEnd)pool.set(id,a.b)
+ const addSign=(s)=>{
+  const {b,style,sideDir,w,h}=s
+  let ox=0,wy=0,oz=0,bw=w+1.8,bh=h+1.8,bd=2.4
+  if(style==='monoSign'){
+   ox=0;wy=s.y;oz=b.d*.5+3.6;bw=w+4.8;bh=h+4.8;bd=5.6
+  }else if(style==='colossal'){
+   ox=0;wy=s.y;oz=-2.3;bw=w+4.8;bh=h+4.8;bd=5.6
+  }else if(style==='mini'){
+   ox=sideDir*(b.w*.5+1.8+w*.5);wy=s.y;oz=s.z-.39;bw=w+.7;bh=h+.7;bd=1.2
+  }else if(style==='roof'){
+   wy=b.h+5.2+h*.5;oz=b.d*.5-3.65;bd=2.6
+  }else if(style==='side'){
+   ox=sideDir*(b.w*.5+2.4+w*.5);wy=Math.max(deckY+h*.5+6,Math.min(b.h-h*.5-3,b.h*.72));oz=b.d*.22-.8;bd=2.2
+  }else{
+   wy=Math.max(deckY+h*.5+8,b.h-h*.5-4);oz=b.d*.5+1.45;bd=2.2
+  }
+  s.box=new T.Box3().setFromCenterAndSize(V(b.x+ox,wy,b.z+oz),V(bw,bh,bd))
+  s.localBox=new T.Box3().setFromCenterAndSize(V(ox,wy-b.h*.5,oz),V(bw,bh,bd))
+  signs.push(s)
+ }
  for(const b of pool.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
+  // 0. Sky-piercing monolith megatower gets a colossal vertical OR horizontal high-altitude billboard!
+  if(b.type==='monolith'){
+   const vertical=hash(b.i,b.j,435)<.5
+   const mw=vertical?(56+hash(b.i,b.j,436)*14):(112+hash(b.i,b.j,436)*36)
+   const mh=vertical?(118+hash(b.i,b.j,437)*36):(mw*.48)
+   const my=Math.max(deckY+mh*.5+90,Math.min(b.h-mh*.5-40,b.h*(.42+.18*hash(b.i,b.j,438))))
+   const face=campaignFace(hash(b.i,b.j,439),true)||signFaces[(signOffset+Math.floor(hash(b.i,b.j,439)*signFaces.length))%signFaces.length]
+   addSign({b,style:'monoSign',sideDir:1,w:mw,h:mh,y:my,z:0,vertical,face})
+   continue
+  }
   // 4. Colossal landmark gantry billboard tower (~8x scale: 112-156m wide x 54-75m tall!)
   if(b.j<=-3&&b.type!=='mega'&&b.type!=='monolith'&&b.h>deckY+8&&hash(b.i,b.j,430)<.018){
    const cw=112+hash(b.i,b.j,431)*44,ch=cw*.48
    const cy=Math.max(b.h+ch*.5+14,deckY+ch*.5+42)
    const face=campaignFace(hash(b.i,b.j,432),true)||signFaces[(signOffset+Math.floor(hash(b.i,b.j,432)*signFaces.length))%signFaces.length]
-   signs.push({b,style:'colossal',sideDir:1,w:cw,h:ch,y:cy,z:0,face})
+   addSign({b,style:'colossal',sideDir:1,w:cw,h:ch,y:cy,z:0,face})
    continue
   }
   const feature=(b.j===-2&&!b.i)||(b.j===-1&&b.i===1&&b.h>93)
@@ -676,7 +706,7 @@ function planSigns(byId){
     if(h>b.h-deckY-10){style='roof';w=Math.min(32,Math.max(14,b.w*.9));h=w*.48}
    }
    const face=campaignFace(hash(b.i,b.j,413),feature)||signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
-   signs.push({b,style,sideDir,w,h,face})
+   addSign({b,style,sideDir,w,h,face})
   }
   // Window-sized street-canyon mini lightboxes projecting between buildings across all heights!
   if(b.h>deckY+7&&b.w>=11&&hash(b.i,b.j,416)<.76){
@@ -690,7 +720,7 @@ function planSigns(byId){
     const my=minY+(k+hash(b.i,b.j+k,421))/count*(maxY-minY)
     const mz=(hash(b.i+k,b.j+k,422)-.5)*Math.max(2,b.d-4)
     const face=campaignFace(hash(b.i+k,b.j,423))||signFaces[(signOffset+Math.floor(hash(b.i+k,b.j,423)*signFaces.length))%signFaces.length]
-    signs.push({b,style:'mini',sideDir,w:mw,h:mh,y:my,z:mz,face})
+    addSign({b,style:'mini',sideDir,w:mw,h:mh,y:my,z:mz,face})
    }
   }
  }
@@ -735,7 +765,29 @@ function drawSigns(){
     if(doubleSided)part(f,0,0,-depth-.04,bw,bh,1,0,Math.PI)
    }
   }
-  if(style==='colossal'){
+  if(style==='monoSign'){
+   // Colossal vertical or horizontal skyscraper billboard mounted onto the 1/1000 sky-piercing monolith!
+   const standOff=5.8,z=b.d*.5+standOff
+   signPose.makeTranslation(0,my-b.h*.5,z)
+   if(a)signPose.premultiply(a.parts[0].matrix)
+   else signPose.setPosition(b.x,my,b.z+z)
+   framedBox(w,h,4.4,face,false,2.4)
+   // Heavy bottom catwalk + structural truss beams anchoring deep into the monolith facade
+   part(signSteel,0,-h*.5-2.8,1.2,w+5,1.1,4.6)
+   const rows=h>w?[-.42,-.14,.14,.42]:[-.36,0,.36]
+   const cols=w>h?[-.32,0,.32]:[-.34,.34]
+   for(const ry of rows)for(const rx of cols){
+    const lx=rx*Math.min(w,b.w*.85),ly=ry*h
+    part(signSteel,lx,ly,-4.4-standOff*.5,2.2,2.2,standOff+4.8)
+   }
+   // Giant top floodlights + wide glowing lamp bars
+   const lights=w>h?[-.36,-.18,0,.18,.36]:[-.28,0,.28]
+   for(const rx of lights){
+    const lx=rx*w
+    part(signSteel,lx,h*.5+2.6,3.2,.95,.95,7.2)
+    part(bulbs,lx,h*.5+1.8,6.2,10,.65,1.1)
+   }
+  }else if(style==='colossal'){
    // 4. Colossal standalone skyscraper-scale gantry billboard (112-156m wide, twin grounded steel truss towers!)
    signPose.makeTranslation(0,my-b.h*.5,0)
    if(a)signPose.premultiply(a.parts[0].matrix)
@@ -2274,6 +2326,26 @@ function shoot(dt){
     let wq2=q2.clone().applyMatrix4(s.matrix)
     if(wq2.distanceTo(pos)<=nearest){nearest=wq2.distanceTo(pos);hit={q:wq2,id:a.b.id,tile:null,localPos:q2}}
    }
+  }
+ }
+
+ // Allow grappling onto all 3D billboards (standing or during first 2s of building collapse)!
+ for(const s of signs){
+  const a=remnants.get(s.b.id)
+  if(a){
+   const t=age-a.start
+   if(t>=solidDelay)continue
+   const p0=a.parts[0];poseBand(a,p0,t)
+   if(pos.distanceTo(p0.center)>p0.radius+s.w+range)continue
+   invMatrix.copy(p0.matrix).invert()
+   localRay.copy(ray).applyMatrix4(invMatrix)
+   const q=localRay.intersectBox(s.localBox,V())
+   if(q){
+    const wq=q.clone().applyMatrix4(p0.matrix)
+    if(wq.distanceTo(pos)<=nearest){nearest=wq.distanceTo(pos);hit={q:wq,id:s.b.id,tile:null,localPos:q}}
+   }
+  }else if(!dead.has(s.b.id)&&s.box){
+   test(ray.intersectBox(s.box,V()),s.b.id)
   }
  }
 
