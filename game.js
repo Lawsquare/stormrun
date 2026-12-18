@@ -772,18 +772,22 @@ function makeSfx(ctx){
   }catch{}
  }
  load('fire');load('zip');load('jump');load('grab');load('step')
- function play(name,vol,rate,pan=0,wet=0,heavyBus=false){
+ function play(name,vol,rate,pan=0,wet=0,heavyBus=false,cutoff=0){
   const b=bufs[name];if(!b)return
   const s=ctx.createBufferSource(),g=ctx.createGain()
   s.buffer=b;s.playbackRate.value=rate
   g.gain.value=vol
   const dest=heavyBus?subBoost:master
   let out=g
+  if(cutoff>0){
+   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=cutoff
+   s.connect(lp).connect(g)
+  }else s.connect(g)
   if(pan&&ctx.createStereoPanner){
    const p=ctx.createStereoPanner();p.pan.value=pan
    g.connect(p);out=p
   }
-  s.connect(g);out.connect(dest)
+  out.connect(dest)
   if(wet>0){
    const wg=ctx.createGain();wg.gain.value=wet
    out.connect(wg).connect(reverb)
@@ -794,7 +798,13 @@ function makeSfx(ctx){
   fire(){play('fire',1.15,.96+Math.random()*.08)},
   jump(air){play('jump',air?.75:.88,(air?1.12:.95)+Math.random()*.06)},
   grab(caught){play('grab',caught?1.25:.85,caught?.84:1+Math.random()*.06,0,.28)},
-  step(pan,heavy,near=1){play('step',heavy?1.35:(.38+.54*near),heavy?.64:.76+Math.random()*.1,pan,heavy?.85:.68,true)},
+  step(pan,heavy,near=1){
+   const d=near*near
+   const vol=heavy?1.4:(.08+1.14*d)
+   const cutoff=heavy?10000:(420+9080*d)
+   const wet=heavy?.88:(1.05-.35*near)
+   play('step',vol,heavy?.64:.76+Math.random()*.1,pan,wet,true,cutoff)
+  },
   zip(level){
    const t=ctx.currentTime,active=level>.01
    const vol=active?(level>.6?.72*level:.28):0
@@ -1113,7 +1123,7 @@ function makeCrawler(){
    l.foot.y+=16*u*u*(1-u)*(1-u)*(129+26*Math.cos(i))
    if(u===1&&age-l.start<duration+dt){
     const footPan=T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85)
-    const footNear=1-ease((l.foot.distanceTo(p)-110)/540)
+    const footNear=1-ease((l.foot.distanceTo(p)-90)/520)
     sfx?.step(footPan,false,footNear)
     ambience?.stepMetal(footPan)
     thump(.13,.89)
