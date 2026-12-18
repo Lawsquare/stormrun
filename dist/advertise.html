@@ -20,6 +20,7 @@ function btn(parent,name,fn){const b=add(parent,'button',name);b.type='button';b
 function summary(o){
  const box=add(out,'article','')
  add(box,'b',o.name+' · $'+(o.cents/100).toFixed(2))
+ if(o.cents===50)add(box,'p',t('付费测试档 · 24 小时','Paid trial · 24 hours'))
  add(box,'p',o.id+'\n'+labels[o.state==='live'&&o.expires<=Date.now()?'expired':o.state]+(o.expires?' · '+new Date(o.expires).toLocaleString():'')+'\n'+o.note)
  if(o.start){const a=add(box,'a',t('专属建筑链接','Your building'));a.href='/?building='+o.id}
  return box
@@ -33,8 +34,10 @@ async function admin(){
   const run=async(action,extra)=>{await api(action,{id:o.id,...extra});await admin()}
   if(!['rejected','refunded'].includes(o.state))btn(box,'查看图片',async()=>{if(!box.querySelector('img'))add(box,'img','').src='data:image/jpeg;base64,'+(await api('preview',{id:o.id})).image})
   if(o.state==='pending'){
+   if(o.tier===0&&o.cents===99)btn(box,'改为 $0.50 付费测试档',()=>confirm('仅用于尚未开账单且未收款的一天体验订单。改价后仍须手动开具 0.50 美元 PayPal 账单，核实到账后才能审核。确认改价？')&&run('trial'))
+   if(o.cents===50)add(box,'p','请在 PayPal 选择 USD，金额 0.50，参考号填写上方订单号。')
    const a=add(box,'a','PayPal 开账单 ↗ ');a.href='https://www.paypal.com/invoice/create';a.target='_blank';a.rel='noreferrer'
-   btn(box,'确认到账',()=>{const ref=prompt('请先登录 PayPal 核对收款金额、买家和订单，再输入唯一交易号');if(ref)return run('pay',{ref:ref.trim().toUpperCase()})})
+   btn(box,'确认到账',()=>{const ref=prompt('请在 PayPal 核实买家、订单及付款总额 USD '+(o.cents/100).toFixed(2)+' 已到账，再输入唯一交易号');if(ref)return run('pay',{ref:ref.trim().toUpperCase()})})
   }
   if(o.state==='paid')btn(box,'审核上线',()=>{if(box.querySelector('img')?.naturalWidth!==920)throw Error('请先查看图片');if(confirm('已核实素材、网址及展示授权，立即上线？'))return run('approve')})
   if(['pending','paid','live'].includes(o.state))btn(box,o.state==='live'?'下架':'拒绝',()=>{const note=prompt('填写原因，买家可见。已收款订单需另行处理退款。');if(note)return run(o.state==='live'?'stop':'reject',{note})})

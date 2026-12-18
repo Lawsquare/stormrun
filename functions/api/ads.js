@@ -69,6 +69,7 @@ export async function onRequest({request:r,env}){
  if(action==='preview')return reply(await sql('SELECT image FROM orders WHERE id=?',id).first())
  const note=String(b.note||'').slice(0,240)
  const commands={
+  trial:()=>sql("UPDATE orders SET cents=50 WHERE id=? AND state='pending' AND tier=0 AND cents=99 AND paid IS NULL AND receipt IS NULL",id),
   pay:()=>sql("UPDATE orders SET paid=?,state='paid',receipt=? WHERE id=? AND state='pending' AND NOT EXISTS(SELECT 1 FROM orders WHERE receipt=?)",now,b.ref,id,b.ref),
   approve:()=>sql("UPDATE orders SET state='live',start=?,expires=?+CASE WHEN tier=0 THEN ? ELSE ? END WHERE id=? AND state='paid' AND paid IS NOT NULL",now,now,day,30*day,id),
   reject:()=>sql("UPDATE orders SET state='rejected',note=?,image=NULL WHERE id=? AND state IN ('pending','paid')",note,id),
