@@ -2106,9 +2106,9 @@ function panel(m,reason='washed'){
  keys={};menu.hidden=hud.hidden=false
  if(typeof langBtn!=='undefined')langBtn.hidden=false
  if(typeof moreWorks!=='undefined'){
-  moreWorks.hidden=m!=='lost'
+  moreWorks.hidden=m!=='lost'&&m!=='pause'
   moreWorks.classList.remove('show')
-  if(m==='lost'){void moreWorks.offsetWidth;moreWorks.classList.add('show')}
+  if(m==='lost'||m==='pause'){void moreWorks.offsetWidth;moreWorks.classList.add('show')}
  }
  if(document.pointerLockElement)document.exitPointerLock()
  score.hidden=false
