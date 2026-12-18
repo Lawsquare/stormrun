@@ -680,6 +680,8 @@ function updateLightning(){
  src.connect(volume).connect(sound.destination);src.start();playingThunder=src
  }
 }
+// Compensate for applying gravity before movement at 120 Hz.
+const jumpSpeed=Math.sqrt(2*31*30)+31/240
 let coasting=false,jumpsLeft=2
 function reset(){
  strikeFrames=0;strikeLight.value=0
@@ -1093,7 +1095,7 @@ function step(dt){
  hook=null;hover=1.55
  // Arrival launches the first jump. Hover begins at its apex.
  for(let axis of ['x','z'])if(vel[axis]!==0)vel[axis]=incoming[axis]
- vel.y=18;jumpsLeft=1
+ vel.y=jumpSpeed;jumpsLeft=1
  coasting=true;safeUntil=age+1.55
  }
  const supported=supportedAt(p)
@@ -1106,7 +1108,7 @@ function panel(m){
  playingThunder?.stop()
  mode=m;keys={};menu.hidden=hud.hidden=false
  if(document.pointerLockElement)document.exitPointerLock()
- titleText.textContent=m==='lost'?'被洪水卷走':'已暂停'
+ titleText.textContent=m==='lost'?'被冲走':'已暂停'
  score.hidden=false
  score.textContent='飞行里程 '+Math.floor(flight)+' 米　/　生存 '+clockText()
  go.textContent=m==='lost'?'重新逃生　↻':'继续逃生　↗'
@@ -1124,7 +1126,7 @@ function jump(){
  jumpsLeft--
  if(hook?.hit)releaseGrip()
  hover=0
- vel.y=coasting?Math.max(18,vel.y):18
+ vel.y=coasting?Math.max(jumpSpeed,vel.y):jumpSpeed
 }
 onkeydown=e=>{
  if(e.code==='Space'&&mode==='play'){
@@ -1431,6 +1433,100 @@ for(let shore of [-1,0,1]){
  }))
  spray.frustumCulled=false;S.add(spray)
 }
+}
+{
+// Wind-whipped newspapers & street trash: 1 InstancedMesh draw call, 0 per-frame CPU work.
+const dc=document.createElement('canvas');dc.width=dc.height=256
+const dx=dc.getContext('2d')
+// Cell (0,0): Newspaper
+dx.fillStyle='#c9c6bc';dx.fillRect(10,12,108,102)
+dx.fillStyle='#24272c';dx.fillRect(18,20,92,14)
+dx.fillStyle='#5c6169';dx.fillRect(18,40,42,32)
+dx.fillStyle='#72767d'
+for(let r=0;r<7;r++){dx.fillRect(66,40+r*8,44,4);if(r<3)dx.fillRect(18,78+r*8,42,4)}
+// Cell (1,0): Crumpled plastic bag
+dx.fillStyle='#cfdce6'
+dx.beginPath();dx.moveTo(154,28);dx.lineTo(170,14);dx.lineTo(182,42);dx.lineTo(202,42);dx.lineTo(214,14);dx.lineTo(232,32)
+dx.lineTo(240,86);dx.lineTo(222,114);dx.lineTo(164,112);dx.lineTo(144,82);dx.closePath();dx.fill()
+dx.fillStyle='#9eb2c2';dx.beginPath();dx.moveTo(164,58);dx.lineTo(222,68);dx.lineTo(208,98);dx.lineTo(172,92);dx.closePath();dx.fill()
+// Cell (0,1): Torn cardboard scrap
+dx.fillStyle='#7d5e42'
+dx.beginPath();dx.moveTo(14,142);dx.lineTo(96,136);dx.lineTo(116,162);dx.lineTo(106,238);dx.lineTo(26,244);dx.lineTo(10,202);dx.closePath();dx.fill()
+dx.fillStyle='#5e452f'
+for(let r=0;r<6;r++)dx.fillRect(22,152+r*14,76,4)
+// Cell (1,1): Street flyer / red-banded scrap
+dx.fillStyle='#cfd3d6';dx.fillRect(142,140,94,104)
+dx.fillStyle='#a83232';dx.fillRect(148,148,82,22)
+dx.fillStyle='#464d56'
+for(let r=0;r<6;r++)dx.fillRect(150,178+r*10,76-r*6,4)
+const debrisMap=new T.CanvasTexture(dc);debrisMap.colorSpace=T.SRGBColorSpace;debrisMap.minFilter=T.LinearMipMapLinearFilter
+const basePlane=new T.PlaneGeometry(1,1,2,1)
+const debrisGeo=new T.InstancedBufferGeometry()
+debrisGeo.index=basePlane.index;debrisGeo.attributes.position=basePlane.attributes.position;debrisGeo.attributes.uv=basePlane.attributes.uv
+const debrisCount=240,debrisSeeds=new Float32Array(debrisCount*4)
+for(let i=0;i<debrisCount;i++){
+ debrisSeeds[i*4]=hash(i,11,3);debrisSeeds[i*4+1]=hash(i,17,7)
+ debrisSeeds[i*4+2]=hash(i,23,13);debrisSeeds[i*4+3]=hash(i,31,19)
+}
+debrisGeo.setAttribute('aSeed',new T.InstancedBufferAttribute(debrisSeeds,4))
+debrisGeo.instanceCount=debrisCount
+const debris=new T.Mesh(debrisGeo,new T.ShaderMaterial({
+ uniforms:{t:time,map:{value:debrisMap},strikeLight},
+ side:T.DoubleSide,
+ vertexShader:`
+ attribute vec4 aSeed;
+ uniform float t;
+ varying vec2 vUv;
+ varying float vDist,vShade;
+ mat3 rot3(vec3 a){
+ vec3 c=cos(a),s=sin(a);
+ return mat3(
+  c.y*c.z, c.z*s.x*s.y-c.x*s.z, c.x*c.z*s.y+s.x*s.z,
+  c.y*s.z, c.x*c.z+s.x*s.y*s.z, c.x*s.y*s.z-c.z*s.x,
+  -s.y,    c.y*s.x,             c.x*c.y
+ );
+ }
+ void main(){
+ float spd=.7+aSeed.w*.9;
+ vec3 box=vec3(115.,74.,125.);
+ vec3 wind=vec3(-26.,4.5,-34.)*spd*t;
+ vec3 swirl=vec3(
+  sin(t*1.35*spd+aSeed.x*25.)*9.,
+  sin(t*1.7*spd+aSeed.y*25.)*5.5+cos(t*.8+aSeed.z*19.)*3.5,
+  cos(t*1.2*spd+aSeed.z*25.)*9.
+ );
+ vec3 rel=mod(aSeed.xyz*box+wind+swirl-cameraPosition+box*.5,box)-box*.5;
+ vec3 wp=cameraPosition+rel;
+ wp.y=max(wp.y,82.4+fract(aSeed.y*7.)*12.);
+ float cellIdx=floor(aSeed.w*4.);
+ vec2 cell=vec2(mod(cellIdx,2.),floor(cellIdx*.5));
+ vUv=(uv+cell)*.5;
+ float sz=.42+.52*fract(aSeed.w*13.7);
+ vec3 local=vec3(position.x*sz,position.y*sz*(.72+.38*fract(aSeed.x*9.)),0.);
+ float flutter=sin(t*(11.+9.*spd)+aSeed.x*31.)*.24*sz;
+ local.z+=abs(position.x)*flutter;
+ vec3 ang=aSeed.xyz*6.283+t*vec3(3.4,4.8,2.9)*(spd+.3);
+ wp+=rot3(ang)*local;
+ vec4 mv=viewMatrix*vec4(wp,1.);
+ vDist=-mv.z;
+ vShade=.42+.45*abs(sin(ang.x+ang.y));
+ gl_Position=projectionMatrix*mv;
+ }`,
+ fragmentShader:`
+ uniform sampler2D map;
+ uniform float strikeLight;
+ varying vec2 vUv;
+ varying float vDist,vShade;
+ void main(){
+ if(vDist<1.8)discard;
+ vec4 tex=texture2D(map,vUv);
+ if(tex.a<.45)discard;
+ vec3 col=tex.rgb*(.46+.44*vShade)+vec3(.32,.42,.52)*strikeLight;
+ float fog=1.-exp(-.000003*vDist*vDist);
+ gl_FragColor=vec4(mix(col,vec3(.041,.082,.154),fog),1.);
+ }`
+}))
+debris.frustumCulled=false;S.add(debris)
 }
 let mirrorTick=0
 function renderRiver(){
