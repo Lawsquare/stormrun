@@ -846,8 +846,8 @@ function drawSigns(){
    part(signSteel,-bw*.5-bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
    part(signSteel,bw*.5+bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
    if(!asShadow){
-    part(f,0,0,.04,bw,bh,1)
-    if(doubleSided)part(f,0,0,-depth-.04,bw,bh,1,0,Math.PI)
+    part(f,0,0,.08,bw,bh,1)
+    if(doubleSided)part(f,0,0,-depth-.08,bw,bh,1,0,Math.PI)
    }
   }
   if(style==='monoSign'){
@@ -878,9 +878,8 @@ function drawSigns(){
    if(a)signPose.premultiply(a.parts[0].matrix)
    else signPose.setPosition(b.x,my,b.z)
    framedBox(w,h,4.6,face,true,2.4)
-   // Massive horizontal catwalk deck along bottom + 5 heavy vertical stiffening ribs on rear
-   part(signSteel,0,-h*.5-2.8,1.2,w+6,1.1,4.6)
-   for(const rx of [-.36,-.18,0,.18,.36])part(signDark,rx*w,0,-2.3,1.8,h+1.6,5.6)
+   // Massive horizontal catwalk deck below the bottom frame (never piercing the poster faces!)
+   part(signSteel,0,-h*.5-3.0,1.2,w+6,1.1,4.6)
    // 5 giant overhead floodlight truss arms & bright wide light bars on both front & back
    for(const rx of [-.38,-.19,0,.19,.38]){
     const lx=rx*w
@@ -889,17 +888,16 @@ function drawSigns(){
     part(signSteel,lx,h*.5+2.6,-7.8,.95,.95,7.2)
     part(bulbs,lx,h*.5+1.8,-10.8,11,.65,1.1)
    }
-   // Twin grounded heavy steel lattice leg towers reaching all the way down to street/seabed!
-   const botY=-h*.5,groundOff=(deckY-12)-my,legH=Math.max(24,botY-groundOff),legCy=botY-legH*.5
+   // Twin grounded heavy steel lattice leg towers anchored strictly below the bottom bezel (botY = -h/2 - 2.4)!
+   const botY=-h*.5-2.4,groundOff=(deckY-12)-my,legH=Math.max(24,botY-groundOff),legCy=botY-legH*.5
    const legX=w*.38
+   // Heavy full-width horizontal gantry girder supporting the billboard from below
+   part(signSteel,0,botY-1.4,-2.3,legX*2+4,2.8,4.2)
    for(const s of [-1,1]){
     const lx=s*legX
-    // Front & rear twin massive steel columns per leg tower
     part(signDark,lx,legCy,-1.0,3.6,legH,3.6)
     part(signDark,lx,legCy,-6.4,3.6,legH,3.6)
-    // Heavy base plinths at street level
     part(signDark,lx,groundOff+4,-3.7,8.5,8,11)
-    // Horizontal cross-ties & diagonal bracing along leg height
     const bays=Math.max(2,Math.min(5,Math.round(legH/28))),bayH=legH/bays
     for(let k=0;k<bays;k++){
      const by=botY-(k+.5)*bayH
@@ -907,10 +905,6 @@ function drawSigns(){
      part(signSteel,lx-s*2.2,by,-3.7,1.4,bayH,1.4)
     }
    }
-   // Heavy diagonal knee braces from the twin legs supporting the giant billboard underside
-   const braceLen=Math.hypot(legX*.42,18),braceAng=Math.atan2(legX*.42,18)
-   part(signSteel,-legX*.79,botY-9,-2.3,2.2,braceLen,2.2,-braceAng)
-   part(signSteel,legX*.79,botY-9,-2.3,2.2,braceLen,2.2,braceAng)
   }else if(style==='mini'){
    // Window-sized double-sided street lightbox jutting clearly out between buildings
    const gap=1.8,ox=sideDir*(b.w*.5+gap+w*.5)
@@ -918,10 +912,10 @@ function drawSigns(){
    if(a)signPose.premultiply(a.parts[0].matrix)
    else signPose.setPosition(b.x+ox,my,b.z+mz)
    framedBox(w,h,.78,face,true,.34)
-   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+gap*.5)
+   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+.34+(gap-.34)*.5)
    part(signDark,wallX,0,-.39,.55,h+1.1,1.15)
-   part(signSteel,armCx,h*.38,-.39,gap+.6,.34,.34)
-   part(signSteel,armCx,-h*.38,-.39,gap+.6,.34,.34)
+   part(signSteel,armCx,h*.38,-.39,gap-.25,.34,.34)
+   part(signSteel,armCx,-h*.38,-.39,gap-.25,.34,.34)
    part(bulbs,0,h*.5+.36,.22,w*.85,.18,.22)
    part(bulbs,0,h*.5+.36,-1.0,w*.85,.18,.22)
   }else if(style==='roof'){
@@ -933,21 +927,21 @@ function drawSigns(){
    framedBox(w,h,2.1,face,false)
    // Catwalk deck under billboard
    part(signSteel,0,-h*.5-1.15,.65,w+2.2,.45,2.2)
-   const spanX=Math.min(w*.34,b.w*.36)
+   const spanX=Math.min(w*.34,b.w*.36),colTop=-h*.5-.85,colH=legH-.85
    for(const s of [-1,1]){
     const lx=s*spanX
-    // Heavy base plinth anchored on roof + main steel column + rear diagonal buttress
-    part(signDark,lx,-h*.5-legH+.75,-1.0,2.2,1.5,2.6)
-    part(signSteel,lx,-h*.5-legH*.5,-1.0,.95,legH,.95)
-    part(signSteel,lx,-h*.5-legH*.5,-2.8,.55,legH*1.12,.55)
+    // Heavy base plinth anchored on roof + main steel column + rear buttress (strictly below bottom frame!)
+    part(signDark,lx,-h*.5-legH+.75,-1.05,2.2,1.5,2.6)
+    part(signSteel,lx,colTop-colH*.5,-1.05,.95,colH,.95)
+    part(signSteel,lx,colTop-colH*.5,-2.6,.55,colH,.55)
     // Top floodlight arm + glowing lamp bar
     part(signSteel,lx,h*.5+.95,1.2,.36,.36,2.8)
     part(bulbs,lx,h*.5+.7,2.35,3.2,.26,.48)
    }
-   // X-bracing cross truss between the two rooftop columns
-   const diagLen=Math.hypot(spanX*2,legH),ang=Math.atan2(spanX*2,legH)
-   part(signSteel,0,-h*.5-legH*.5,-1.0,.35,diagLen,.35,ang)
-   part(signSteel,0,-h*.5-legH*.5,-1.0,.35,diagLen,.35,-ang)
+   // X-bracing cross truss strictly inside the leg bay below the bottom frame
+   const diagLen=Math.hypot(spanX*2,colH),ang=Math.atan2(spanX*2,colH)
+   part(signSteel,0,colTop-colH*.5,-1.05,.35,diagLen,.35,ang)
+   part(signSteel,0,colTop-colH*.5,-1.05,.35,diagLen,.35,-ang)
   }else if(style==='side'){
    // 2. Cantilevered double-sided lightbox projecting out from the building flank into the street!
    const gap=2.4,ox=sideDir*(b.w*.5+gap+w*.5)
@@ -958,13 +952,12 @@ function drawSigns(){
    else signPose.setPosition(b.x+ox,y,b.z+z)
    framedBox(w,h,1.6,face,true)
    // Heavy wall anchor plate + top/bottom cantilevered I-beams + diagonal gusset strut into the building wall
-   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+gap*.5)
+   const wallX=-sideDir*(w*.5+gap),armCx=-sideDir*(w*.5+.85+(gap-.85)*.5)
    part(signDark,wallX,0,-.8,1.2,h+3.2,2.4)
-   part(signSteel,armCx,h*.42,-.8,gap+1.2,.85,.85)
-   part(signSteel,armCx,-h*.42,-.8,gap+1.2,.85,.85)
-   // Angled bottom support brace anchoring into wall below
-   const strutLen=Math.hypot(gap+2.2,3.4),strutAng=sideDir*Math.atan2(3.4,gap+2.2)
-   part(signSteel,armCx,-h*.5-1.6,-.8,strutLen,.5,.5,strutAng)
+   part(signSteel,armCx,h*.42,-.8,gap-.6,.85,.85)
+   part(signSteel,armCx,-h*.42,-.8,gap-.6,.85,.85)
+   // Bottom support beam cleanly under the bottom frame (never poking into the poster!)
+   part(signSteel,armCx,-h*.5-1.4,-.8,gap+1.4,.6,.85)
    // Top light bars on both front & back faces
    part(bulbs,0,h*.5+.95,.55,w*.72,.22,.32)
    part(bulbs,0,h*.5+.95,-2.15,w*.72,.22,.32)
