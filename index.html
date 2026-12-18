@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>末日海啸 / REDSHIFT</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f1b;color:#effaff;font:14px Arial,"Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}main{background:linear-gradient(0deg,#020814ec,transparent 57%),linear-gradient(90deg,#02091792,transparent 65%);display:flex;align-items:flex-end;padding:6vw}
+section{position:relative}small{font:bold 12px monospace;letter-spacing:4px;color:#88edff}h1{font:italic 1000 clamp(76px,10vw,170px)/1 Arial,"Microsoft YaHei",sans-serif;margin:16px 0;letter-spacing:-.07em;text-shadow:4px 3px #ca183b}
+b{color:#ff405b}p{color:#c5d6e5;letter-spacing:2px;line-height:2}button{cursor:pointer;background:#9bf6ff;border:none;color:#071523;padding:16px 32px;font:bold 17px Arial;letter-spacing:3px;transform:skew(-9deg);margin:16px 0}button:hover{background:white}
+#hud{position:absolute;top:4vh;left:3vw;text-shadow:0 2px 6px black;border-left:3px solid cyan;padding-left:14px}strong{font:italic bold 36px monospace} [hidden]{display:none!important}
+</style>
+<canvas id="world"></canvas><canvas id="fx"></canvas>
+<div id="hud" hidden><small>飞行里程</small><br><strong id="meters"></strong> M<br><small>生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong></div>
+<main id="menu"><section><small><b>///</b> REDSHIFT &nbsp; / &nbsp; 01</small><h1 id="titleText">末日海啸</h1><p id="score" hidden></p><button id="go">开始逃生　 ↗</button></section></main>
+<script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>

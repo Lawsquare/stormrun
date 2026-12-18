@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Stormrun 2D 俯视角海面推进预览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b111a;
+    color: #dbe7f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #stage {
+    flex: 1;
+    position: relative;
+    background: #070d15;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(10, 17, 28, 0.82);
+    border: 1px solid rgba(120, 170, 220, 0.25);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    line-height: 1.65;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+  #hud .ok { color: #52e09b; font-weight: 600; }
+  #hud .dead { color: #ff5c77; font-weight: 600; }
+  #legend {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    background: rgba(10, 17, 28, 0.82);
+    border: 1px solid rgba(120, 170, 220, 0.22);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    display: flex;
+    gap: 14px;
+    pointer-events: none;
+  }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+  #panel {
+    width: 310px;
+    background: #101824;
+    border-left: 1px solid #1f2e42;
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h2 {
+    font-size: 15px;
+    color: #9cc7ff;
+    letter-spacing: 0.4px;
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  button {
+    flex: 1;
+    min-width: 80px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #2b415e;
+    background: #182638;
+    color: #e3eefb;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #22354e; border-color: #4f7bb0; }
+  button.active { background: #1e5799; border-color: #6ab0ff; color: #fff; }
+  .group {
+    background: #0c131d;
+    border: 1px solid #1b283a;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .group-title {
+    font-size: 12px;
+    color: #7ea6d8;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .ctrl-head {
+    display: flex;
+    justify-content: space-between;
+    color: #b8cbe0;
+  }
+  .ctrl-head span:last-child {
+    color: #6ab0ff;
+    font-family: Consolas, monospace;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #4da3ff;
+  }
+  .tip {
+    font-size: 12px;
+    color: #8aa0ba;
+    line-height: 1.55;
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <div id="legend">
+      <span><i class="dot" style="background:#2e3a4a"></i>安全走廊</span>
+      <span><i class="dot" style="background:#0c4569"></i>海浪淹没区</span>
+      <span><i class="dot" style="background:#38e59d"></i>河道中心 &amp; 顺道跑者</span>
+      <span><i class="dot" style="background:#ffd166"></i>直线测试线（点击画布可移动）</span>
+      <span><i class="dot" style="background:#ff4d6d"></i>直线撞浪点</span>
+    </div>
+  </div>
+
+  <div id="panel">
+    <h2>2D 俯视角海面推进预览</h2>
+
+    <div class="group">
+      <div class="group-title">方案预设对比</div>
+      <div class="btn-row">
+        <button id="preCurrent" class="active">当前 game.js</button>
+        <button id="preProposed">推荐：收窄+长弯</button>
+        <button id="preWild">激进蛇形</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">播放控制</div>
+      <div class="btn-row">
+        <button id="btnPlay">暂停</button>
+        <button id="btnReset">回到起点</button>
+        <button id="btnSeed">换随机路线</button>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>推进速度 (m/s)</span><span id="vSpeed"></span></div>
+        <input id="speed" type="range" min="15" max="120" step="5" value="50">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>视角缩放 (视野高度 m)</span><span id="vSpan"></span></div>
+        <input id="span" type="range" min="400" max="2200" step="50" value="1200">
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">走廊形状参数</div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>走廊宽度倍率</span><span id="vWidthScale"></span></div>
+        <input id="widthScale" type="range" min="0.45" max="1.2" step="0.05" value="1.0">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>最大偏转斜率 (dx/dz)</span><span id="vMaxSlope"></span></div>
+        <input id="maxSlope" type="range" min="0.2" max="0.9" step="0.02" value="0.58">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>单段弯长 segLen (m)</span><span id="vSegLen"></span></div>
+        <input id="segLen" type="range" min="100" max="280" step="10" value="175">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>同向持续段数 (不回正)</span><span id="vHoldMax"></span></div>
+        <input id="holdMax" type="range" min="1" max="6" step="1" value="4">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>非对称浪舌挤压强度</span><span id="vPinch"></span></div>
+        <input id="pinch" type="range" min="0" max="40" step="2" value="17">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-head"><span>远景喇叭口张开度</span><span id="vFlare"></span></div>
+        <input id="flare" type="range" min="0" max="0.5" step="0.02" value="0.28">
+      </div>
+    </div>
+
+    <p class="tip">
+      <b>如何看懂这张图：</b><br>
+      画面上方是前进方向（-Z），下方是追击的后浪。<br>
+      黄色虚线代表“只走一条直线”的逃生路线（你可以在画布上任意左右点击，测试任意一条直线）。<br>
+      如果黄色直线一路都没碰到蓝色海浪，说明玩家依然可以走直线躺赢；一旦撞到红点，说明这条直线已被切断，必须拐弯！
+    </p>
+  </div>
+
+<script>
+const canvas = document.getElementById('view');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+
+const spawnZ = -10;
+const initialRear = 212;
+const closingTime = 18;
+const runMinimum = 30 / 48;
+
+const cfg = {
+  widthScale: 1.0,
+  maxSlope: 0.58,
+  segLen: 175,
+  holdMax: 4,
+  pinch: 17,
+  flare: 0.28,
+  speed: 50,
+  span: 1200,
+  straightX: 0
+};
+
+let playing = true;
+let age = 0;
+let playerZ = spawnZ;
+let furthestZ = spawnZ;
+let aperture = 1;
+let openingSlope = Math.tan(24 * Math.PI / 180);
+let front = initialRear;
+let seed = Math.floor(Math.random() * 1e6);
+let course = null;
+let straightHit = null;
+
+function mulberry32(a) {
+  return function() {
+    let t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function smoothstep(x, min, max) {
+  if (x <= min) return 0;
+  if (x >= max) return 1;
+  x = (x - min) / (max - min);
+  return x * x * (3 - 2 * x);
+}
+function hash(i, j, k) {
+  let v = Math.sin(i * 78.233 + j * 13.71 + k * 43.3) * 43458.37;
+  return v - Math.floor(v);
+}
+function bankNoise(d, t, sd) {
+  let value = 0;
+  for (let octave = 0; octave < 4; octave++) {
+    let scale = 1 << octave;
+    let u = d * scale / 62 + t * (0.29 + 0.053 * octave) + sd;
+    let i = Math.floor(u), f = u - i;
+    f = f * f * (3 - 2 * f);
+    value += ((1 - f) * hash(i, sd, octave) + f * hash(i + 1, sd, octave)) * (0.54 / scale);
+  }
+  return value;
+}
+
+function buildCourse() {
+  const rng = mulberry32(seed);
+  const holdMin = Math.max(1, Math.min(2, cfg.holdMax));
+  course = {
+    rng,
+    nodes: [{ x: 0, m: 0 }],
+    trend: rng() < 0.5 ? -1 : 1,
+    hold: holdMin + Math.floor(rng() * (cfg.holdMax - holdMin + 1)),
+    d: rng() * 6.283,
+    e: rng() * 6.283,
+    f: rng() * 6.283,
+    g: rng() * 6.283
+  };
+}
+
+function corridorCenter(z) {
+  let s = Math.max(0, spawnZ - z);
+  if (s <= 0) return 0;
+  let L = cfg.segLen;
+  let k = Math.floor(s / L);
+  while (course.nodes.length <= k + 1) {
+    let prev = course.nodes[course.nodes.length - 1];
+    let idx = course.nodes.length;
+    if (idx > 1 && --course.hold <= 0) {
+      course.trend = -course.trend;
+      const holdMin = Math.max(1, Math.min(2, cfg.holdMax));
+      course.hold = holdMin + Math.floor(course.rng() * (cfg.holdMax - holdMin + 1));
+    }
+    let minMag = cfg.maxSlope * 0.52;
+    let mag = idx === 1
+      ? minMag + course.rng() * (cfg.maxSlope * 0.28)
+      : minMag + course.rng() * (cfg.maxSlope - minMag);
+    let nextM = course.trend * mag;
+    let nextX = prev.x + (prev.m + nextM) * 0.5 * L;
+    course.nodes.push({ x: nextX, m: nextM });
+  }
+  let a = course.nodes[k], b = course.nodes[k + 1];
+  let u = (s - k * L) / L;
+  return a.x + L * (a.m * u + 0.5 * (b.m - a.m) * u * u);
+}
+
+function banks(z, t = age) {
+  let d = Math.max(0, front - z);
+  let s = Math.max(0, spawnZ - z);
+  let base = d * openingSlope;
+  base -= Math.min(38, Math.max(0, base - 20) * 0.55);
+  if (base > 56) base = 56 + (base - 56) * cfg.flare;
+  base *= cfg.widthScale;
+  let big = 1 - Math.exp(-d / 65);
+  let warp = smoothstep(s, 20, 140) * big;
+  function wing(sd, p1, p2, sign) {
+    let n = bankNoise(d, t, sd);
+    let curl = big * (Math.pow(n, 1.6) * 62 - 11 + 5 * Math.sin(d * 0.083 + t * 0.64 + sd));
+    let pinch = warp * (cfg.pinch * Math.sin(s * 0.022 + sign * t * 0.16 + p1) + (cfg.pinch * 0.58) * Math.sin(s * 0.045 - sign * t * 0.11 + p2));
+    return base + aperture * (curl * cfg.widthScale + pinch + 3) - 3.5 * (1 - smoothstep(aperture, 0, 0.075));
+  }
+  let cx = corridorCenter(z);
+  let l = cx - wing(37, course.d, course.e, 1);
+  let r = cx + wing(93, course.f, course.g, -1);
+  if (d > 12 && aperture > 0.1) {
+    let minW = Math.min(d * 0.45, (34 * aperture + 8) * cfg.widthScale);
+    if (r - l < minW) {
+      let mid = (l + r) * 0.5;
+      l = mid - minW * 0.5;
+      r = mid + minW * 0.5;
+    }
+  }
+  return [l, r];
+}
+
+function resetRun() {
+  age = 0;
+  playerZ = spawnZ;
+  furthestZ = spawnZ;
+  aperture = 1;
+  openingSlope = Math.tan(24 * Math.PI / 180);
+  front = initialRear;
+  straightHit = null;
+  buildCourse();
+}
+
+function stepSim(dt) {
+  age += dt;
+  playerZ -= cfg.speed * dt;
+  let gain = Math.max(0, furthestZ - playerZ);
+  furthestZ = Math.min(furthestZ, playerZ);
+  let floor = gain > 1e-8 ? Math.min(runMinimum, aperture + gain * 0.005) : 0;
+  aperture = Math.min(1, Math.max(floor, aperture - dt / closingTime + gain * (1 - aperture) / 95));
+  openingSlope = Math.tan(24 * aperture * Math.PI / 180);
+  let chase = front - dt * (9.5 + Math.min(13, age * 0.155));
+  front = Math.min(front, playerZ + 222, Math.max(chase, playerZ + 148 * aperture));
+
+  if (!straightHit) {
+    let [l, r] = banks(playerZ, age);
+    if (cfg.straightX < l || cfg.straightX > r || playerZ > front) {
+      straightHit = { z: playerZ, x: cfg.straightX, dist: Math.round(spawnZ - playerZ) };
+    }
+  }
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Click canvas to move the straight-line test position
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const cxWorld = corridorCenter(playerZ);
+  const scale = rect.height / cfg.span;
+  cfg.straightX = Math.round(cxWorld + (px - rect.width * 0.5) / scale);
+  straightHit = null;
+});
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const dpr = devicePixelRatio;
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  const w = W / dpr, h = H / dpr;
+
+  const scale = h / cfg.span; // px per meter
+  const camX = corridorCenter(playerZ);
+  const camZ = playerZ - cfg.span * 0.22; // look ahead towards -Z
+
+  const toSX = x => w * 0.5 + (x - camX) * scale;
+  const toSY = z => h * 0.5 + (z - camZ) * scale; // -Z is UP
+
+  // Background: deep ocean
+  ctx.fillStyle = '#093452';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle 100m world grid
+  const zTop = camZ - (h * 0.5) / scale;
+  const zBot = camZ + (h * 0.5) / scale;
+  const xLeft = camX - (w * 0.5) / scale;
+  const xRight = camX + (w * 0.5) / scale;
+
+  ctx.strokeStyle = 'rgba(130, 190, 240, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = Math.floor(xLeft / 100) * 100; gx <= xRight; gx += 100) {
+    let sx = toSX(gx);
+    ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+  }
+  for (let gz = Math.floor(zTop / 100) * 100; gz <= zBot; gz += 100) {
+    let sy = toSY(gz);
+    ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+  }
+  ctx.stroke();
+
+  // Sample dry corridor polygon
+  const stepZ = Math.max(4, cfg.span / 260);
+  const leftPts = [], rightPts = [], midPts = [];
+  const zEnd = Math.min(zBot, front);
+  for (let z = zTop; z <= zEnd; z += stepZ) {
+    const [l, r] = banks(z, age);
+    leftPts.push([toSX(l), toSY(z)]);
+    rightPts.push([toSX(r), toSY(z)]);
+    midPts.push([toSX((l + r) * 0.5), toSY(z)]);
+  }
+
+  if (leftPts.length > 1) {
+    // Shallow foam halo around corridor
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+    for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+    for (let i = rightPts.length - 1; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = '#263344';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#73c8f0';
+    ctx.stroke();
+
+    // Centerline
+    ctx.beginPath();
+    ctx.setLineDash([7, 6]);
+    ctx.moveTo(midPts[0][0], midPts[0][1]);
+    for (let i = 1; i < midPts.length; i++) ctx.lineTo(midPts[i][0], midPts[i][1]);
+    ctx.strokeStyle = 'rgba(56, 229, 157, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Rear wave wall line
+  const fy = toSY(front);
+  ctx.strokeStyle = '#ff6b6b';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, fy); ctx.lineTo(w, fy);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Straight-line runner test line
+  const sxLine = toSX(cfg.straightX);
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.moveTo(sxLine, 0); ctx.lineTo(sxLine, h);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Highlight any future intersection of straight line with ocean
+  let firstFutureHitZ = null;
+  for (let z = playerZ; z >= zTop; z -= 6) {
+    const [l, r] = banks(z, age);
+    if (cfg.straightX < l || cfg.straightX > r) {
+      firstFutureHitZ = z;
+      break;
+    }
+  }
+  if (firstFutureHitZ !== null) {
+    const hy = toSY(firstFutureHitZ);
+    ctx.fillStyle = '#ff4d6d';
+    ctx.beginPath();
+    ctx.arc(sxLine, hy, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff9eb0';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(`前方 ${Math.round(playerZ - firstFutureHitZ)}m 撞浪`, sxLine + 10, hy + 4);
+  }
+
+  // Corridor runner (follows center)
+  const py = toSY(playerZ);
+  const pxCorridor = toSX(corridorCenter(playerZ));
+  ctx.fillStyle = '#38e59d';
+  ctx.beginPath();
+  ctx.arc(pxCorridor, py, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Straight runner dot
+  ctx.fillStyle = straightHit ? '#ff4d6d' : '#ffd166';
+  ctx.beginPath();
+  ctx.arc(sxLine, py, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  const [pl, pr] = banks(playerZ, age);
+  const curW = Math.round(pr - pl);
+  const curCX = Math.round((pl + pr) * 0.5);
+  const distRun = Math.round(spawnZ - playerZ);
+  const straightStatus = straightHit
+    ? `<span class="dead">已死亡（在 ${straightHit.dist}m 处撞海）</span>`
+    : `<span class="ok">目前仍存活</span>`;
+
+  hud.innerHTML =
+    `前进里程：<b>${distRun} m</b> &nbsp;|&nbsp; 后浪距离：<b>${Math.round(front - playerZ)} m</b><br>` +
+    `当前走廊中心 X：<b>${curCX} m</b> &nbsp;|&nbsp; 当前总宽：<b>${curW} m</b><br>` +
+    `直线测试 (X=${cfg.straightX}m)：${straightStatus}`;
+}
+
+// Bind controls
+const sliders = [
+  ['speed', 'vSpeed', v => v + ''],
+  ['span', 'vSpan', v => v + ''],
+  ['widthScale', 'vWidthScale', v => Number(v).toFixed(2) + 'x'],
+  ['maxSlope', 'vMaxSlope', v => Number(v).toFixed(2) + ` (${Math.round(Math.atan(v)*180/Math.PI)}°)`],
+  ['segLen', 'vSegLen', v => v + 'm'],
+  ['holdMax', 'vHoldMax', v => '1~' + v + '段'],
+  ['pinch', 'vPinch', v => v + 'm'],
+  ['flare', 'vFlare', v => Number(v).toFixed(2)]
+];
+function syncUI() {
+  for (const [id, vid, fmt] of sliders) {
+    document.getElementById(id).value = cfg[id];
+    document.getElementById(vid).textContent = fmt(cfg[id]);
+  }
+}
+for (const [id, vid, fmt] of sliders) {
+  document.getElementById(id).addEventListener('input', e => {
+    cfg[id] = Number(e.target.value);
+    document.getElementById(vid).textContent = fmt(cfg[id]);
+    if (['maxSlope', 'segLen', 'holdMax'].includes(id)) {
+      straightHit = null;
+      buildCourse();
+    }
+  });
+}
+
+function setPreset(name, params) {
+  Object.assign(cfg, params);
+  syncUI();
+  document.querySelectorAll('#preCurrent,#preProposed,#preWild').forEach(b => b.classList.remove('active'));
+  document.getElementById(name).classList.add('active');
+  resetRun();
+}
+document.getElementById('preCurrent').onclick = () => setPreset('preCurrent', {
+  widthScale: 1.0, maxSlope: 0.58, segLen: 175, holdMax: 4, pinch: 17, flare: 0.28
+});
+document.getElementById('preProposed').onclick = () => setPreset('preProposed', {
+  widthScale: 0.70, maxSlope: 0.68, segLen: 160, holdMax: 5, pinch: 24, flare: 0.10
+});
+document.getElementById('preWild').onclick = () => setPreset('preWild', {
+  widthScale: 0.60, maxSlope: 0.80, segLen: 140, holdMax: 5, pinch: 30, flare: 0.04
+});
+
+document.getElementById('btnPlay').onclick = e => {
+  playing = !playing;
+  e.target.textContent = playing ? '暂停' : '继续';
+};
+document.getElementById('btnReset').onclick = () => resetRun();
+document.getElementById('btnSeed').onclick = () => {
+  seed = Math.floor(Math.random() * 1e6);
+  resetRun();
+};
+
+syncUI();
+resetRun();
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (playing) stepSim(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
