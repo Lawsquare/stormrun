@@ -639,6 +639,12 @@ const signDark=batch(new T.MeshLambertMaterial({color:0x171f28}),4500)
 const bulbs=batch(new T.MeshBasicMaterial({color:0xe6f8ff}),2400)
 const signMeshes=[...signFaces,signSteel,signDark,bulbs],signPose=new T.Matrix4(),signPart=new T.Matrix4()
 let signs=[],signOffset=Math.floor(Math.random()*signFaces.length)
+let paidFaces=[],premiumFaces=[],sharedFace=null
+function campaignFace(value,feature=false){
+ if(feature&&sharedFace)return sharedFace
+ const list=feature?premiumFaces:paidFaces
+ return list.length?list[Math.floor(value*list.length)%list.length]:null
+}
 function planSigns(byId){
  signs=[]
  const pool=new Map(byId)
@@ -661,7 +667,7 @@ function planSigns(byId){
     w=Math.min(44,Math.max(14,b.w*.84));h=w*.48
     if(h>b.h-deckY-10){style='roof';w=Math.min(32,Math.max(14,b.w*.9));h=w*.48}
    }
-   const face=signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
+   const face=campaignFace(hash(b.i,b.j,413),feature)||signFaces[(signOffset+(feature?Math.abs(b.i):Math.floor(hash(b.i,b.j,413)*signFaces.length)))%signFaces.length]
    signs.push({b,style,sideDir,w,h,face})
   }
   // Window-sized street-canyon mini lightboxes projecting between buildings across all heights!
@@ -675,7 +681,7 @@ function planSigns(byId){
     if(maxY<=minY)continue
     const my=minY+(k+hash(b.i,b.j+k,421))/count*(maxY-minY)
     const mz=(hash(b.i+k,b.j+k,422)-.5)*Math.max(2,b.d-4)
-    const face=signFaces[(signOffset+Math.floor(hash(b.i+k,b.j,423)*signFaces.length))%signFaces.length]
+    const face=campaignFace(hash(b.i+k,b.j,423))||signFaces[(signOffset+Math.floor(hash(b.i+k,b.j,423)*signFaces.length))%signFaces.length]
     signs.push({b,style:'mini',sideDir,w:mw,h:mh,y:my,z:mz,face})
    }
   }
@@ -2425,11 +2431,15 @@ function applyLang(){
  document.getElementById('hudReach').textContent=L.reach
  if(typeof langBtn!=='undefined')langBtn.textContent=L.toggle
  document.getElementById('worksTitle').textContent=lang==='zh'?'广告展示':'AD SHOWCASE'
- picks.forEach((el,n)=>el.setAttribute('aria-label',L.works[n][0]))
+ picks.forEach((el,n)=>el.setAttribute('aria-label',cards[n].dataset.custom||L.works[n][0]))
  prevAd.setAttribute('aria-label',lang==='zh'?'上一条广告':'Previous ad')
  nextAd.setAttribute('aria-label',lang==='zh'?'下一条广告':'Next ad')
  pitchBox.firstElementChild.textContent=lang==='zh'?'在这里投放广告 ＋':'Advertise here ＋'
- pitchBox.lastElementChild.textContent=lang==='zh'?'可选楼体巨幅海报、楼顶广告牌和暂停及结算页轮播。当前为示例展示，暂未开放预订。':'Wall posters, rooftop billboards and menu slides. Sample placements only. Booking opens later.'
+ const launch=document.createElement('a')
+ launch.href=(location.protocol==='file:'?'https://stormrun-8f5.pages.dev':'')+'/advertise?lang='+lang
+ launch.target='_blank';launch.rel='noopener noreferrer';launch.style.color='#9bf6ff'
+ launch.textContent=lang==='zh'?'24 小时 $0.99 起 · 预览并提交广告':'From $0.99 for 24 hours · Preview and submit'
+ pitchBox.lastElementChild.replaceChildren(launch)
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
@@ -3032,3 +3042,81 @@ function frame(now){
  draw(time.value);requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
+
+// Keep the original cards and GPU assets as offline fallbacks.
+const originalAds=cards.map(c=>c.cloneNode(true))
+let adVersion='',adBusy=false,liveMeshes=[]
+const requestedBuilding=new URLSearchParams(location.search).get('building')
+function installAds(entries){
+ for(const m of liveMeshes){
+  S.remove(m);signMeshes.splice(signMeshes.indexOf(m),1)
+  m.dispose();m.material.map.dispose();m.material.dispose()
+ }
+ paidFaces=[];premiumFaces=[];sharedFace=null;liveMeshes=[]
+ const menuAds=[]
+ for(const {ad,img} of entries){
+  const map=new T.Texture(img);map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
+  const mat=signFaces[0].material.clone();mat.map=map
+  const m=new T.InstancedMesh(signFaces[0].geometry,mat,600)
+  m.count=0;m.frustumCulled=false;S.add(m);signMeshes.push(m);liveMeshes.push(m)
+  if(ad.id===requestedBuilding)sharedFace=m
+  for(let n=0;n<[1,1,4,10][ad.tier];n++){
+   paidFaces.push(m);if(ad.tier>=2)premiumFaces.push(m)
+  }
+  if(ad.tier>=2)menuAds.push({ad,img})
+ }
+ cell=null;city()
+ cards.forEach((old,i)=>{
+  const card=originalAds[i].cloneNode(true),item=menuAds[i]
+  if(item){
+   const {ad,img}=item
+   card.href=ad.url;card.dataset.custom=ad.name;card.dataset.campaign=ad.id
+   card.addEventListener('click',()=>logCampaign(ad.id,'clicks'))
+   card.querySelector('img').replaceWith(img.cloneNode())
+   card.querySelector('.work-tag').textContent='AD'
+   for(const [j,el] of card.querySelectorAll('[data-work]').entries()){
+    el.removeAttribute('data-work');el.textContent=j?ad.description:ad.name
+   }
+  }
+  old.replaceWith(card);cards[i]=card
+  picks[i].replaceChildren(card.querySelector('img').cloneNode())
+ })
+ applyLang()
+ if(!menu.hidden&&mode!=='intro')showSlide(Math.max(0,slide))
+}
+async function syncCityAds(){
+ if(adBusy||document.hidden)return
+ adBusy=true
+ try{
+  const response=await fetch('/api/ads',{cache:'no-store',signal:AbortSignal.timeout(9000)})
+  if(!response.ok)throw Error()
+  const list=await response.json()
+  const version=JSON.stringify(list)+'|'+Math.floor(Date.now()/120000)
+  if(adVersion===version||(!list.length&&!liveMeshes.length))return
+  for(const ad of list)ad.rank=ad.id===requestedBuilding?-1:-Math.log(Math.random())/[1,1,4,10][ad.tier]
+  list.sort((a,b)=>a.rank-b.rank)
+  const chosen=[...new Set([...list.filter(a=>a.tier>=2).slice(0,3),...list.slice(0,12)])]
+  const loaded=await Promise.allSettled(chosen.map(async ad=>{
+   const img=new Image();img.alt=ad.name;img.src='/api/ads?image='+encodeURIComponent(ad.id)
+   await img.decode();return {ad,img}
+  }))
+  installAds(loaded.filter(x=>x.status==='fulfilled').map(x=>x.value))
+  adVersion=loaded.every(x=>x.status==='fulfilled')?version:''
+ }catch{if(liveMeshes.length)installAds([]);adVersion=''}
+ finally{adBusy=false}
+}
+function logCampaign(id,action){
+ fetch('/api/ads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id}),keepalive:true}).catch(()=>{})
+}
+if(location.protocol==='https:'||location.hostname==='localhost'){
+ let current='',since=0
+ setInterval(()=>{
+  const card=cards[slide],id=card?.dataset.campaign
+  const rect=card?.getBoundingClientRect()
+  if(!id||document.hidden||menu.hidden||!rect.height||rect.top < -rect.height/2||rect.bottom>innerHeight+rect.height/2){current='';return}
+  if(current!==id){current=id;since=performance.now()}
+  else if(performance.now()-since>=1000){logCampaign(id,'views');since=Infinity}
+ },300)
+ syncCityAds();setInterval(syncCityAds,30000)
+ document.addEventListener('visibilitychange',syncCityAds)
+}

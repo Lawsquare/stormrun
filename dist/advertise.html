@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Stormrun / City Ads</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at top left,#183446,transparent 60%),#060e18;color:#ecf8ff;margin:0 auto;padding:5vh 5vw;max-width:980px;font:15px/1.65 system-ui,sans-serif}a,small{color:#94edff}small{letter-spacing:3px;font-weight:700}h1{font-size:clamp(30px,5vw,56px);margin:12px 0;line-height:1.2}article,form{background:#0c1b29e6;border:1px solid #315064;padding:22px;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}input,select,button{font:inherit;border:1px solid #426277;border-radius:6px;background:#08141f;color:white;padding:11px;margin:6px 0;width:100%}button{cursor:pointer;color:#071824;background:#9bf6ff;font-weight:bold;width:auto;margin-right:8px}button:hover{background:white}button:disabled{opacity:.45}p{color:#bfd2df;white-space:pre-line}canvas,img{display:block;width:100%;max-width:540px;margin:12px auto;border-radius:5px}input[type=checkbox]{width:auto}#msg{color:#ffd7ab;white-space:pre-wrap;overflow-wrap:anywhere}#tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}#tiers label{border:1px solid #486573;padding:12px;border-radius:6px;cursor:pointer}#tiers label:has(:checked){border-color:#88edff;background:#19394a}input[type=radio]{width:auto;accent-color:#85eaff}b{display:block;font-size:22px}#result{overflow-wrap:anywhere}
+</style>
+<small>STORMRUN　 /　 CITY ADS</small><h1 id="heading"></h1><div id="main"></div><p id="msg" role="status"></p><div id="result"></div>
+<script>
+const params=new URLSearchParams(location.search),zh=params.get('lang')==='zh'||params.has('admin'),t=(a,b)=>zh?a:b
+document.documentElement.lang=zh?'zh':'en'
+const $=s=>document.getElementById(s),root=$('main'),out=$('result'),msg=$('msg')
+const plans=zh?['一天体验','普通','高级','黄金']:['Day pass','Standard','Plus','Gold']
+const labels={pending:t('等待人工开单或核款','Awaiting invoice or payment verification'),paid:t('已核款，待审核','Paid · In review'),live:t('展示中','Live'),rejected:t('未通过','Rejected'),stopped:t('已下架','Removed'),refunded:t('已记录退款','Refund recorded'),expired:t('已到期','Expired')}
+let key=''
+async function api(action,data={}){
+ const res=await fetch('/api/ads',{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:key}:{})},body:JSON.stringify({action,...data})})
+ if(!res.ok)throw Error(res.status+' '+(res.status===429?t('今日提交已达上限','Submission limit reached'):t('操作失败，请检查资料、订单状态或权限','Check your details or order status')))
+ return res.json()
+}
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function btn(parent,name,fn){const b=add(parent,'button',name);b.type='button';b.onclick=async()=>{b.disabled=true;msg.textContent='';try{await fn()}catch(e){alert(e.message)}finally{b.disabled=false}}}
+function summary(o){
+ const box=add(out,'article','')
+ add(box,'b',o.name+' · $'+(o.cents/100).toFixed(2))
+ add(box,'p',o.id+'\n'+labels[o.state==='live'&&o.expires<=Date.now()?'expired':o.state]+(o.expires?' · '+new Date(o.expires).toLocaleString():'')+'\n'+o.note)
+ if(o.start){const a=add(box,'a',t('专属建筑链接','Your building'));a.href='/?building='+o.id}
+ return box
+}
+async function admin(){
+ const rows=await api('list');out.replaceChildren();msg.textContent='订单数量 '+rows.length
+ for(const o of rows){
+  const box=summary(o)
+  if(o.tier>=2)add(box,'p','菜单主图展示 '+(o.views||0)+'　点击 '+(o.clicks||0))
+  add(box,'p',[plans[o.tier],new Date(o.created).toLocaleString(),o.email,o.description,o.url,o.receipt].filter(Boolean).join('\n'))
+  const run=async(action,extra)=>{await api(action,{id:o.id,...extra});await admin()}
+  if(!['rejected','refunded'].includes(o.state))btn(box,'查看图片',async()=>{if(!box.querySelector('img'))add(box,'img','').src='data:image/jpeg;base64,'+(await api('preview',{id:o.id})).image})
+  if(o.state==='pending'){
+   const a=add(box,'a','PayPal 开账单 ↗ ');a.href='https://www.paypal.com/invoice/create';a.target='_blank';a.rel='noreferrer'
+   btn(box,'确认到账',()=>{const ref=prompt('请先登录 PayPal 核对收款金额、买家和订单，再输入唯一交易号');if(ref)return run('pay',{ref:ref.trim().toUpperCase()})})
+  }
+  if(o.state==='paid')btn(box,'审核上线',()=>{if(box.querySelector('img')?.naturalWidth!==920)throw Error('请先查看图片');if(confirm('已核实素材、网址及展示授权，立即上线？'))return run('approve')})
+  if(['pending','paid','live'].includes(o.state))btn(box,o.state==='live'?'下架':'拒绝',()=>{const note=prompt('填写原因，买家可见。已收款订单需另行处理退款。');if(note)return run(o.state==='live'?'stop':'reject',{note})})
+  if(o.state==='live'&&o.expires>Date.now())btn(box,'延长一天',()=>confirm('延长24小时？')&&run('extend'))
+  if(o.paid&&['stopped','rejected'].includes(o.state))btn(box,'记录已退款',()=>confirm('确认已在 PayPal 退款？此按钮只做记录。')&&run('refund'))
+ }
+}
+if(params.has('admin')){
+ $('heading').textContent='投放管理'
+ root.innerHTML='<input id="pass" type="password" placeholder="管理员口令">'
+ btn(root,'登录 / 刷新',async()=>{key=$('pass').value.trim()||key;$('pass').value='';await admin()})
+}else if(location.hash.length>1){
+ $('heading').textContent=t('我的订单','Your order')
+ const [id,token]=location.hash.slice(1).split('.')
+ add(root,'p',t('请保存此私密查询链接。PayPal 账单由人工发往你的邮箱，请核对订单和金额后付款。','Save this private link. We send a PayPal invoice manually by email. Verify your order and amount before paying.'))
+ const a=add(root,'a',location.href);a.href=location.href
+ btn(root,t('刷新状态','Refresh'),async()=>{const o=await api('status',{id,token});out.replaceChildren();summary(o)})
+ root.querySelector('button').click()
+}else{
+ $('heading').textContent=t('让城市展示你的作品','Put your art in the city')
+ add(root,'p',t('楼体海报与户外广告牌随机轮换。高级和黄金另含出生点、菜单轮播及外链。权重影响入选机会，不保证浏览量。','Rotating wall and rooftop placements. Plus and Gold also enter the spawn and menu rotations with a link. Weights affect selection, not guaranteed views.'))
+ const f=add(root,'form',''),tiers=add(f,'div','');tiers.id='tiers'
+ plans.forEach((n,i)=>{const l=add(tiers,'label','');l.innerHTML='<input type="radio" name="tier" value="'+i+'" '+(!i?'checked':'')+'> '+n+'<b>$'+['0.99','4.99','14.99','29.99'][i]+'</b>'+(i?t('30 天','30 days'):'24 h')+' · '+[1,1,4,10][i]+'×'})
+ function input(label,type,max){const l=add(f,'label',label),el=add(l,'input','');el.type=type;el.required=true;el.maxLength=max;return el}
+ const title=input(t('名称','Title'),'text',48),desc=input(t('简介','Caption'),'text',100),email=input(t('PayPal 账单邮箱','Email for PayPal invoice'),'email',160),url=input('HTTPS URL','url',350)
+ const update=()=>{url.parentElement.hidden=url.disabled=+f.elements.tier.value<2}
+ tiers.onchange=update;update()
+ const file=input(t('上传 JPG / PNG，最大 5 MB','JPG / PNG up to 5 MB'),'file',1000);file.accept='image/jpeg,image/png'
+ const canvas=add(f,'canvas','');canvas.width=920;canvas.height=430;canvas.hidden=true;canvas.style.display='none'
+ let image=''
+ file.onchange=async()=>{
+ image='';canvas.style.display='none'
+ try{
+ const src=file.files[0];if(!src||src.size>5242880||!file.accept.split(',').includes(src.type))throw Error()
+ const im=await createImageBitmap(src);if(src!==file.files[0])return
+ const c=canvas.getContext('2d'),scale=Math.min(920/im.width,430/im.height),w=im.width*scale,h=im.height*scale
+ c.fillStyle='#09101a';c.fillRect(0,0,920,430);c.drawImage(im,(920-w)/2,(430-h)/2,w,h);im.close()
+ canvas.hidden=false;canvas.style.display='block'
+ for(let q=.92;q>.2;q-=.1){image=canvas.toDataURL('image/jpeg',q).split(',')[1];if(image.length<=245000)break}
+ msg.textContent=''
+ }catch{msg.textContent=t('请更换图片','Choose another image')}
+ }
+ add(f,'p',t('一次性美元报价。提交后等待人工发送 PayPal 账单。确认付款并审核通过后开始计时。拒绝时已付款项由人工原路退款。邮箱仅用于订单联系。','One-time USD price. We email a PayPal invoice manually. Time starts after payment verification and approval. Rejected paid orders are refunded manually via PayPal. Email is used for orders only.'))
+ input(t('我有权公开展示该素材并授权游戏在投放期展示。','I have permission and authorize public display during the campaign.'),'checkbox',10)
+ const send=add(f,'button',t('提交订单，等待账单','Request invoice'))
+ f.onsubmit=async e=>{e.preventDefault();if(!image){msg.textContent=t('请等待图片预览','Wait for image preview');return}
+ send.disabled=true
+ try{const o=await api('submit',{tier:+f.elements.tier.value,name:title.value.trim(),description:desc.value,email:email.value,url:url.disabled?'':url.value,image,rights:true});location.hash=o.id+'.'+o.token;location.reload()}catch(err){msg.textContent=err.message;send.disabled=false}}
+}
+</script></html>

@@ -1,0 +1,8 @@
+name = "stormrun"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-04-01"
+
+[[d1_databases]]
+binding = "ADS"
+database_name = "stormrun-ads"
+database_id = "f9be7938-111f-4a3e-ac9f-a7e5aa23fdd8"
