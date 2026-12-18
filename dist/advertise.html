@@ -19,7 +19,6 @@ const params=new URLSearchParams(location.search),zh=params.get('lang')==='zh'||
 document.documentElement.lang=zh?'zh':'en'
 const $=s=>document.getElementById(s),root=$('main'),out=$('result'),msg=$('msg')
 const planMap={
- 0:{name:'测试',usd:'¥1',cny:'¥1',weight:'1×',days:1},
  1:{name:t('普通','Standard'),usd:'$4.99',cny:'¥35',weight:'1×',days:30},
  2:{name:t('高级','Plus'),usd:'$14.99',cny:'¥108',weight:'4×',days:30},
  3:{name:t('黄金','Gold'),usd:'$29.99',cny:'¥218',weight:'10×',days:30}
@@ -36,7 +35,7 @@ const labels={
  expired:t('已到期','Expired')
 }
 let key='',queueTimer,known=''
-let payCfg={online:false,gumroad:false,afdian:false,test:false}
+let payCfg={online:false,gumroad:false,afdian:false}
 async function pay(id,token,provider){
  const {url}=await api('checkout',{id,token,provider})
  location.assign(url)
@@ -101,11 +100,9 @@ if(params.has('admin')){
   const o=await api('status',{id,token});out.replaceChildren();const box=summary(o)
   if(['pending','unpaid','checkout'].includes(o.state)){
    const row=add(box,'div','');row.className='pay-row'
-   const canAf=o.tier===0?payCfg.test:payCfg.afdian
-   const canGr=o.tier!==0&&payCfg.gumroad
-   if(canAf)btn(row,t('微信 / 支付宝付款（爱发电）↗','WeChat / Alipay (Afdian) ↗'),()=>pay(id,token,'afdian'))
-   if(canGr)btn(row,t('Card / PayPal 付款（Gumroad）↗','Pay with Card / PayPal (Gumroad) ↗'),()=>pay(id,token,'gumroad'),canAf?'alt':'')
-   if(!canAf&&!canGr){
+   if(payCfg.afdian)btn(row,t('微信 / 支付宝付款（爱发电）↗','WeChat / Alipay (Afdian) ↗'),()=>pay(id,token,'afdian'))
+   if(payCfg.gumroad)btn(row,t('Card / PayPal 付款（Gumroad）↗','Pay with Card / PayPal (Gumroad) ↗'),()=>pay(id,token,'gumroad'),payCfg.afdian?'alt':'')
+   if(!payCfg.afdian&&!payCfg.gumroad){
     add(box,'p',t('在线支付通道尚未启用，请等待作者联系或核款。','Online checkout is not enabled yet. Please wait for manual payment instructions.'))
    }
   }
@@ -120,12 +117,10 @@ if(params.has('admin')){
  const f=add(root,'form','')
  add(f,'h2',t('01　选择投放档位（均展示 30 天）','01　Choose a placement (30 days)'))
  const tiers=add(f,'div','');tiers.id='tiers'
- const addTierCard=(i,checked)=>{
+ ;[1,2,3].forEach(i=>{
   const pm=planMap[i],l=add(tiers,'label','')
-  l.innerHTML='<input type="radio" name="tier" value="'+i+'" '+(checked?'checked':'')+'> '+pm.name+'<b>'+(i===0?pm.cny:(zh?pm.cny+' <small style="font-size:13px;letter-spacing:0">('+pm.usd+')</small>':pm.usd))+'</b>'+(i===0?'1 天 · 爱发电测试':t('30 天','30 days')+' · '+pm.weight)
- }
- ;[1,2,3].forEach(i=>addTierCard(i,i===1))
- fetch('/api/ads?checkout').then(r=>r.json()).then(cfg=>{if(cfg?.test)addTierCard(0,false)}).catch(()=>{})
+  l.innerHTML='<input type="radio" name="tier" value="'+i+'" '+(i===1?'checked':'')+'> '+pm.name+'<b>'+(zh?pm.cny+' <small style="font-size:13px;letter-spacing:0">('+pm.usd+')</small>':pm.usd)+'</b>'+t('30 天','30 days')+' · '+pm.weight
+ })
  function input(label,type,max){const l=add(f,'label',label),el=add(l,'input','');el.type=type;el.required=true;el.maxLength=max;return el}
  const placement=add(f,'p','')
  add(f,'h2',t('02　准备广告素材','02　Prepare your artwork'))
@@ -159,8 +154,8 @@ if(params.has('admin')){
   const i=+f.elements.tier.value,pm=planMap[i]
   url.parentElement.hidden=url.disabled=i<2
   placement.textContent=(i<2?t('楼体立体广告牌、楼顶钢架与楼间灯箱','3D billboards, rooftop trusses and street lightboxes'):t('全城广告牌、巨型跨街/通天巨幕、出生点与结算菜单轮播（含外链）','All billboards, colossal landmark screens, spawn & menu rotation with clickable link'))+t(' · 展示权重 ',' · Weight ')+pm.weight
-  price.textContent=pm.name+' · '+(i===0?t('1 天（测试）','1 day (test)'):t('30 天','30 days'))
-  add(price,'b',i===0?pm.cny:(zh?pm.cny+' / '+pm.usd:'USD '+pm.usd))
+  price.textContent=pm.name+' · '+t('30 天','30 days')
+  add(price,'b',zh?pm.cny+' / '+pm.usd:'USD '+pm.usd)
  }
  tiers.onchange=update;update()
  add(f,'p',t('一次性付款，不自动续费。','One-time payment, no auto-renewal.'))
