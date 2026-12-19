@@ -1,4 +1,4 @@
-const APP_VERSION='v1.6'
+const APP_VERSION='v1.7'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1813,7 +1813,8 @@ function makeCrawler(){
  }
  const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
- const point=(i,z,x)=>V(x+(i%2?1:-1)*[165,295,245][i>>1],deckY,z+[-85,75,260][i>>1])
+ // Wide spider-like fanned stance anchored directly to the monster's body (root.z / root.x)
+ const point=(i,bz,bx)=>V(bx+(i%2?1:-1)*[240,360,285][i>>1],deckY,bz+[-385,-145,105][i>>1])
  function resetHunt(){
   snare=captive=null;grabAt=12+Math.random()*3
   next=8+Math.random()*4;attack=null;shake=-10;clock=cycle=0
@@ -1821,8 +1822,9 @@ function makeCrawler(){
   closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
   wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
-   let foot=point(i,p.z+openingGap(0),p.x)
-   legs.push({foot,from:foot.clone(),goal:foot.clone(),start:-5,due:.22+((i*5)%6)*.55})
+   let foot=point(i,root.z,root.x)
+   const tripod=(i%2)^((i>>1)%2)
+   legs.push({foot,from:foot.clone(),goal:foot.clone(),start:-5,due:tripod?.45:.08,duration:.75})
   }
  }
  function thump(gain,pitch){
@@ -1877,8 +1879,9 @@ function makeCrawler(){
   const d=baseDiff(),sv=surgeLevel()
   const rush=Math.min(1,urgency(age)+d*.22+sv*.30),pressure=ease((age-3)/5)*(rush-.5)
   const pace=1-Math.exp(-dt*(.55+1.15*rush+d*.28+sv*.38))
-  // Honest physical speed cap: players who chain fast grapples can genuinely outrun the monster!
-  const maxFwd=(35+d*24+sv*18)*dt,maxLat=(42+d*16+sv*12)*dt
+  // Prioritise crisp spider stride animation: track body with real speed cap & alternating tripod gait
+  const prevRootZ=root.z
+  const maxFwd=(42+d*26+sv*20)*dt,maxLat=(48+d*18+sv*14)*dt
   const dx=(p.x-root.x)*pace
   root.x+=T.MathUtils.clamp(dx,-maxLat,maxLat)
   // Accumulate a closing gap when forward progress falls below escalating minimum pace.
@@ -1891,6 +1894,7 @@ function makeCrawler(){
   root.z+=dz<0?Math.max(dz,-maxFwd):dz
   // Soft fog-edge leash (700m) so the monster never disappears completely off the map
   if(root.z>p.z+700)root.z=p.z+700
+  const bodyVelZ=(root.z-prevRootZ)/Math.max(1e-4,dt)
   root.y+=(Math.max(232,p.y+68)-root.y)*pace
   const palmDist=palm.distanceTo(p)
   const maxReach=145+sv*20
@@ -1921,19 +1925,26 @@ function makeCrawler(){
     if(u>=3.26){attack=null;l.due=age}
     continue
    }
-   if(age>=l.due){
-    l.start=age;l.due=age+Math.max(1.5,4.45-2.05*rush-d*.65-sv*.45);l.from.copy(l.foot)
-    l.duration=Math.max(.75,1.74-.69*rush-d*.22-sv*.15)
-    // Anchor legs to the monster's real body position (root.z / root.x) so outrunning it truly leaves the whole monster behind!
-    const legBaseZ=root.z-395
-    l.goal.copy(point(i,legBaseZ+22*Math.sin(age+i),root.x))
-    l.goal.x+=32*Math.cos(age*1.5+i)
+   const duration=l.duration||.78
+   const stepping=age-l.start<duration
+   const ideal=point(i,root.z+bodyVelZ*.45,root.x)
+   const overstretched=!stepping&&l.foot.distanceTo(ideal)>145
+   if(!stepping&&(age>=l.due||overstretched)){
+    const stepDur=Math.max(.52,.92-.22*rush-d*.14-sv*.10)
+    l.start=age;l.duration=stepDur
+    const tripod=(i%2)^((i>>1)%2)
+    l.due=age+stepDur*(1.35+.25*tripod)
+    l.from.copy(l.foot)
+    // Reach decisively ahead of the moving body so legs always stride wide and open
+    const leadZ=Math.max(-135,Math.min(0,bodyVelZ*stepDur*1.25))
+    l.goal.copy(point(i,root.z+leadZ+18*Math.sin(age+i),root.x))
+    l.goal.x+=24*Math.cos(age*1.4+i)
    }
-   const duration=l.duration||1.38
-   let u=clamp((age-l.start)/duration)
+   const curDur=l.duration||.78
+   let u=clamp((age-l.start)/curDur)
    l.foot.copy(l.from).lerp(l.goal,ease(u))
-   l.foot.y+=16*u*u*(1-u)*(1-u)*(129+26*Math.cos(i))
-   if(u===1&&age-l.start<duration+dt){
+   l.foot.y+=16*u*u*(1-u)*(1-u)*(158+24*Math.cos(i))
+   if(u===1&&age-l.start<curDur+dt){
     const footPan=T.MathUtils.clamp(((l.foot.x-p.x)*Math.cos(yaw)-(l.foot.z-p.z)*Math.sin(yaw))/270,-.85,.85)
     const footNear=1-ease((l.foot.distanceTo(p)-90)/520)
     sfx?.step(footPan,false,footNear)
@@ -1949,15 +1960,18 @@ function makeCrawler(){
   const s=i%2?1:-1,row=i>>1,foot=legs[i].foot
   let f=clock*1.46+i*2.37,w=Math.sin(f),strike=attack?.i===i
   const end=foot.clone().add(V(0,54,0))
-  let a=body.clone().add(V(s*76,8,68*(row-1)))
-  const low=body.y+82+20*w,high=end.y+118
-  let knee=V(foot.x+s*(34+16*w),(low+high+Math.hypot(high-low,42))*.5,foot.z+24*Math.cos(f))
-  let spine=new T.CatmullRomCurve3([a,a.clone().add(V(s*(152+row*28),74+38*Math.cos(f),94*(row-1))),
-   a.clone().lerp(knee,.52).add(V(s*62,88+38*Math.sin(f+.8),0)),knee,
-   end.clone().add(V(s*(8+10*Math.sin(f)),88,18*Math.sin(f))),end])
+  // Spider-like M-arch: femur shoots sharply UP & OUT from carapace to a high outer knee, then tibia angles OUT & DOWN to the wide planted foot!
+  let a=body.clone().add(V(s*82,18,52*(row-1)))
+  const kneeX=T.MathUtils.lerp(a.x,foot.x,.58)+s*(26+10*w)
+  const kneeZ=T.MathUtils.lerp(a.z,foot.z,.48)+(row===0?-22:row===2?22:0)
+  const kneeY=Math.max(body.y+172+row*12,end.y+185)+18*w
+  let knee=V(kneeX,kneeY,kneeZ)
+  let femurMid=a.clone().lerp(knee,.48).add(V(s*24,34,0))
+  let shinMid=knee.clone().lerp(end,.52).add(V(s*14,22,0))
+  let spine=new T.CatmullRomCurve3([a,femurMid,knee,shinMid,end])
   spine.arcLengthDivisions=70
   // Persistent indices keep armour and lamps attached as the spine bends.
-  let n=[42,30,30][row],pts=spine.getSpacedPoints(n)
+  let n=[42,32,32][row],pts=spine.getSpacedPoints(n)
   let r=V(0,0,1)
   for(let j=0;j<n;j++){
    let u=j/n,d=pts[j+1].clone().sub(pts[j]),h=d.length(),R=51-11*u
