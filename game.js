@@ -2044,6 +2044,7 @@ function reset(){
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
  flight=0;front=initialRear;bits.count=0;safeUntil=0
+ if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
 }
@@ -2638,6 +2639,7 @@ function applyLang(){
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
  pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'把你的作品在摩天大楼展示30天':'Display your work on the skyline for 30 days'
  pitchBox.querySelector('.pitch-go').textContent=lang==='zh'?'投放广告':'Advertise'
+ if(typeof updateBoardLang==='function')updateBoardLang()
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
   el.textContent=L.works[+idx][field==='name'?0:1]
@@ -2675,6 +2677,7 @@ function panel(m,reason='washed'){
  if(document.pointerLockElement)document.exitPointerLock()
  score.hidden=false
  applyLang()
+ if(typeof onBoardPanel==='function')onBoardPanel(m)
 }
 go.onclick=()=>{
  enableThunder()
@@ -3318,4 +3321,105 @@ if(location.protocol==='https:'||location.hostname==='localhost'){
  },300)
  syncCityAds();setInterval(syncCityAds,30000)
  document.addEventListener('visibilitychange',syncCityAds)
+}
+
+// Global Leaderboard (Cloudflare D1 via /api/scores)
+var updateBoardLang,onBoardPanel,resetBoardRun
+{
+ const online=location.protocol==='https:'||location.hostname==='localhost'
+ const box=document.getElementById('boardBox'),listEl=document.getElementById('rankList'),meEl=document.getElementById('rankMe')
+ const form=document.getElementById('rankForm'),nameIn=document.getElementById('rankName'),sendBtn=document.getElementById('rankSend')
+ const tabAll=document.getElementById('tabAll'),tabWeek=document.getElementById('tabWeek'),titleEl=document.getElementById('boardTitle')
+ if(online&&box){
+  box.hidden=false
+  let pid='',scope='all',runSubmitted=false,lastData=null
+  try{
+   pid=localStorage.getItem('stormrun_pid')||''
+   if(!/^[A-Za-z0-9_-]{8,48}$/.test(pid)){
+    pid=(crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):(Math.random().toString(36).slice(2)+Date.now().toString(36)))
+    localStorage.setItem('stormrun_pid',pid)
+   }
+   nameIn.value=localStorage.getItem('stormrun_nick')||''
+  }catch{pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+  const renderBoard=(data)=>{
+   if(data)lastData=data
+   const d=lastData
+   listEl.replaceChildren()
+   if(!d){
+    const li=document.createElement('li');li.textContent=lang==='zh'?'加载中…':'Loading…';listEl.append(li);meEl.textContent='';return
+   }
+   if(!d.top?.length){
+    const li=document.createElement('li');li.style.gridTemplateColumns='1fr';li.style.color='#7fa8be'
+    li.textContent=lang==='zh'?'暂无记录，成为第一名！':'No runs yet — claim #1!'
+    listEl.append(li)
+   }else{
+    for(const r of d.top){
+     const li=document.createElement('li')
+     if(r.me)li.classList.add('me')
+     if(r.rank<=3)li.classList.add('top3')
+     const rk=document.createElement('span');rk.className='rk';rk.textContent='#'+r.rank
+     const nm=document.createElement('span');nm.className='nm';nm.textContent=r.name
+     const sc=document.createElement('span');sc.className='sc';sc.textContent=r.meters.toLocaleString()+' M'
+     li.append(rk,nm,sc);listEl.append(li)
+    }
+   }
+   meEl.replaceChildren()
+   const left=document.createElement('span'),right=document.createElement('span')
+   left.textContent=d.me
+    ?(lang==='zh'?'你的排名 #'+d.me.rank+'（'+d.me.meters.toLocaleString()+' M）':'Your rank #'+d.me.rank+' ('+d.me.meters.toLocaleString()+' M)')
+    :(lang==='zh'?'尚未上榜':'Unranked')
+   right.textContent=lang==='zh'?('共 '+d.total+' 人'):(d.total+' runners')
+   meEl.append(left,right)
+  }
+  const fetchBoard=async()=>{
+   try{
+    const res=await fetch('/api/scores?scope='+scope+'&pid='+encodeURIComponent(pid),{cache:'no-store',signal:AbortSignal.timeout(8000)})
+    if(!res.ok)return
+    renderBoard(await res.json())
+   }catch{}
+  }
+  const setScope=(s)=>{
+   scope=s
+   tabAll.setAttribute('aria-pressed',String(s==='all'))
+   tabWeek.setAttribute('aria-pressed',String(s==='week'))
+   fetchBoard()
+  }
+  tabAll.onclick=()=>setScope('all')
+  tabWeek.onclick=()=>setScope('week')
+  nameIn.addEventListener('keydown',e=>e.stopPropagation())
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const nm=nameIn.value.trim()
+   if(!nm)return
+   sendBtn.disabled=true
+   try{
+    try{localStorage.setItem('stormrun_nick',nm)}catch{}
+    const res=await fetch('/api/scores',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({pid,name:nm,meters:Math.floor(flight),duration:Math.max(1,Math.round(age)),scope})
+    })
+    if(!res.ok)throw Error()
+    const data=await res.json()
+    runSubmitted=true;form.hidden=true
+    renderBoard(data)
+   }catch{
+    sendBtn.textContent=lang==='zh'?'重试':'Retry'
+   }finally{sendBtn.disabled=false}
+  }
+  updateBoardLang=()=>{
+   titleEl.textContent=lang==='zh'?'全球排行':'GLOBAL RANK'
+   tabAll.textContent=lang==='zh'?'总榜':'ALL-TIME'
+   tabWeek.textContent=lang==='zh'?'本周':'WEEKLY'
+   nameIn.placeholder=lang==='zh'?'输入昵称提交成绩':'Enter nickname'
+   sendBtn.textContent=lang==='zh'?'上榜':'Submit'
+   renderBoard()
+  }
+  resetBoardRun=()=>{runSubmitted=false;form.hidden=true}
+  onBoardPanel=(m)=>{
+   form.hidden=!(m==='lost'&&!runSubmitted&&Math.floor(flight)>=10)
+   fetchBoard()
+  }
+  updateBoardLang()
+  fetchBoard()
+ }
 }
