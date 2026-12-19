@@ -2643,7 +2643,8 @@ function applyLang(){
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
  pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'把你的作品在摩天大楼展示30天':'Display your work on the skyline for 30 days'
  pitchBox.querySelector('.pitch-go').textContent=lang==='zh'?'投放广告':'Advertise'
- if(typeof jumpBtn!=='undefined')jumpBtn.textContent=lang==='zh'?'跳跃':'JUMP'
+ if(typeof jumpBtn!=='undefined')jumpBtn.setAttribute('aria-label',lang==='zh'?'跳跃':'Jump')
+ if(typeof pauseBtn!=='undefined')pauseBtn.setAttribute('aria-label',lang==='zh'?'暂停':'Pause')
  if(typeof rotateText!=='undefined')rotateText.textContent=lang==='zh'?'请横屏游玩':'Rotate to landscape'
  if(typeof updateBoardLang==='function')updateBoardLang()
  document.querySelectorAll('[data-work]').forEach(el=>{
