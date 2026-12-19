@@ -1,4 +1,4 @@
-const APP_VERSION='v1.0'
+const APP_VERSION='v1.1'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1742,8 +1742,8 @@ function makeCrawler(){
  const palm=V(),socket=V(),aim=V(),wristFrame=new T.Quaternion()
  let closeReady=0
  function palmRest(){
-  const rest=bodyAt().add(V(24*Math.sin(clock*1.26),-74+10*Math.sin(clock*1.76),-160))
-  const offset=p.z+55-rest.z
+  const rest=bodyAt().add(V(22*Math.sin(clock*1.26),-68+10*Math.sin(clock*1.76),-95))
+  const offset=p.z+92-rest.z
   rest.z+=(offset+Math.hypot(offset,16))*.5
   return rest
  }
@@ -1810,11 +1810,11 @@ function makeCrawler(){
  }
  const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
- const point=(i,z,x)=>V(x+(i%2?1:-1)*[158,273,213][i>>1],deckY,z+[162,333,535][i>>1])
+ const point=(i,z,x)=>V(x+(i%2?1:-1)*[128,225,190][i>>1],deckY,z+[-42,115,295][i>>1])
  function resetHunt(){
-  snare=captive=null;grabAt=7+Math.random()*1.5
-  next=6+Math.random()*3;attack=null;shake=-10;clock=cycle=0
-  lastZ=p.z;slowTime=0;root.set(0,260,p.z+450+openingGap(0));legs.length=0
+  snare=captive=null;grabAt=12+Math.random()*3
+  next=8+Math.random()*4;attack=null;shake=-10;clock=cycle=0
+  lastZ=p.z;slowTime=0;root.set(0,255,p.z+305+openingGap(0));legs.length=0
   closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
   wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
@@ -1877,19 +1877,22 @@ function makeCrawler(){
   lastZ=p.z
   slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(6+d*7+sv*4)))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+(450-d*65-sv*55)+openingGap(age)-177*closing-160*pressure-root.z)*pace
-  root.y+=(Math.max(236,p.y+72)-root.y)*pace
-  const close=socket.distanceToSquared(p)<(75+d*10+sv*8)*(75+d*10+sv*8)
-  if(!snare&&(!attack||close)&&(age>=grabAt||(close&&age>=closeReady&&grabAt!==Infinity))){
+  root.z+=(p.z+(305-d*55-sv*45)+openingGap(age)-125*closing-105*pressure-root.z)*pace
+  root.y+=(Math.max(232,p.y+68)-root.y)*pace
+  const palmDist=palm.distanceTo(p)
+  const maxReach=145+sv*20
+  const close=socket.distanceToSquared(p)<(58+d*8+sv*6)*(58+d*8+sv*6)
+  if(!snare&&palmDist<=maxReach&&(!attack||close)&&(age>=grabAt||(close&&age>=closeReady&&grabAt!==Infinity))){
    const axis=p.clone().sub(palm)
    if(axis.lengthSq()<.001)axis.copy(aim)
    axis.normalize()
-   const quick=1-d*.16-sv*.12
-   const wind=(close ? .21 : .42)*quick,travel=(close ? .19 : .32)*quick
-   snare={start:age,target:p.clone(),previous:p.clone(),axis,origin:palm.clone(),
-    wind,travel,hitAt:wind+travel,rotation:wristFrame.clone(),aligned:facing(axis),pullback:close?18:42}
-   closeReady=age+Math.max(1.6,2.6-d*.6-sv*.4)
-   grabAt=age+Math.max(3.0,8.5-3.5*rush-d*1.8-sv*1.2)+Math.random()
+   const quick=1-d*.14-sv*.10
+   const wind=(close ? .24 : .46)*quick,travel=(close ? .20 : .34)*quick
+   const reachTarget=palm.clone().addScaledVector(axis,Math.min(palmDist,maxReach))
+   snare={start:age,target:reachTarget,previous:p.clone(),axis,origin:palm.clone(),
+    wind,travel,hitAt:wind+travel,rotation:wristFrame.clone(),aligned:facing(axis),pullback:close?14:28}
+   closeReady=age+Math.max(3.6,5.2-d*.9-sv*.6)
+   grabAt=age+Math.max(7.0,14.5-3.5*rush-d*2.0-sv*1.5)+Math.random()*2
    grabSound(false)
   }
   movePalm(dt)
