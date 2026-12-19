@@ -52,7 +52,7 @@ function summary(o){
  const pm=planMap[o.tier]
  add(box,'b',o.name+' · '+(pm?(zh?pm.cny+' / '+pm.usd:pm.usd):'$'+(o.cents/100).toFixed(2)))
  add(box,'p',o.id+'\n'+(labels[o.state==='live'&&o.expires<=Date.now()?'expired':o.state]||o.state)+(o.expires?' · '+new Date(o.expires).toLocaleString():'')+(o.note?'\n'+o.note:''))
- if(o.start){const a=add(box,'a',t('专属建筑链接 ↗','Your building ↗'));a.href='/?building='+o.id}
+ if(o.start){const a=add(box,'a',t('专属建筑链接','Your building'));a.href='/?building='+o.id}
  return box
 }
 async function admin(){
@@ -100,8 +100,8 @@ if(params.has('admin')){
   const o=await api('status',{id,token});out.replaceChildren();const box=summary(o)
   if(['pending','unpaid','checkout'].includes(o.state)){
    const row=add(box,'div','');row.className='pay-row'
-   if(payCfg.afdian)btn(row,t('微信 / 支付宝付款（爱发电）↗','WeChat / Alipay (Afdian) ↗'),()=>pay(id,token,'afdian'))
-   if(payCfg.gumroad)btn(row,t('Card / PayPal 付款（Gumroad）↗','Pay with Card / PayPal (Gumroad) ↗'),()=>pay(id,token,'gumroad'),payCfg.afdian?'alt':'')
+   if(payCfg.afdian)btn(row,t('微信 / 支付宝付款（爱发电）','WeChat / Alipay (Afdian)'),()=>pay(id,token,'afdian'))
+   if(payCfg.gumroad)btn(row,t('Card / PayPal 付款（Gumroad）','Pay with Card / PayPal (Gumroad)'),()=>pay(id,token,'gumroad'),payCfg.afdian?'alt':'')
    if(!payCfg.afdian&&!payCfg.gumroad){
     add(box,'p',t('在线支付通道尚未启用，请等待作者联系或核款。','Online checkout is not enabled yet. Please wait for manual payment instructions.'))
    }
