@@ -1,4 +1,4 @@
-const APP_VERSION='v1.2'
+const APP_VERSION='v1.3'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1274,7 +1274,7 @@ const makeCourse=()=>({
 let course=makeCourse()
 const remnants=new Map(),exposed=new Map()
 let front=initialRear,flight=0,safeUntil=0
-let surgeEnd=0,nextSurgeDist=1000,surgeCount=0
+let surgeEnd=0,nextSurgeDist=1000,surgeCount=0,stumbleUntil=0,hitAt=-10
 const runDist=()=>Math.max(0,-furthestZ)
 const baseDiff=()=>T.MathUtils.clamp((runDist()-750)/5250,0,1)
 const surgeLevel=()=>age<surgeEnd?Math.min(1,(surgeEnd-age)/1.2,1):0
@@ -1742,9 +1742,12 @@ function makeCrawler(){
  const palm=V(),socket=V(),aim=V(),wristFrame=new T.Quaternion()
  let closeReady=0
  function palmRest(){
-  const rest=bodyAt().add(V(22*Math.sin(clock*1.26),-68+10*Math.sin(clock*1.76),-95))
-  const offset=p.z+92-rest.z
+  const b=bodyAt()
+  const rest=b.clone().add(V(22*Math.sin(clock*1.26),-74+10*Math.sin(clock*1.76),-135))
+  const offset=p.z+52-rest.z
   rest.z+=(offset+Math.hypot(offset,16))*.5
+  // Keep the palm strictly in front of the core shell (core front is at b.z - 95) so it never clips into the body!
+  rest.z=Math.min(rest.z,b.z-118)
   return rest
  }
  function facing(direction){
@@ -1810,11 +1813,11 @@ function makeCrawler(){
  }
  const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
- const point=(i,z,x)=>V(x+(i%2?1:-1)*[128,225,190][i>>1],deckY,z+[-42,115,295][i>>1])
+ const point=(i,z,x)=>V(x+(i%2?1:-1)*[165,295,245][i>>1],deckY,z+[-95,65,245][i>>1])
  function resetHunt(){
   snare=captive=null;grabAt=12+Math.random()*3
   next=8+Math.random()*4;attack=null;shake=-10;clock=cycle=0
-  lastZ=p.z;slowTime=0;root.set(0,255,p.z+305+openingGap(0));legs.length=0
+  lastZ=p.z;slowTime=0;root.set(0,255,p.z+355+openingGap(0));legs.length=0
   closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
   wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
@@ -1850,7 +1853,24 @@ function makeCrawler(){
   if(dirty)rebuild()
  }
  function contact(){
-  // Touching the crawler's legs no longer causes instant game-over; legs provide visual spectacle & building destruction only.
+  if(age<hitAt+1.6)return
+  for(let i=0;i<legs.length;i++){
+   const f=legs[i].foot,h=p.y-f.y,r=Math.hypot(p.x-f.x,p.z-f.z)
+   if(h< -1.5||h>85||r>44)continue
+   if(h<39){
+    let touches=false
+    for(let j=0;j<5;j++){
+     let a=j*tau/5
+     if(Math.hypot(p.x-f.x-32*Math.sin(a),p.z-f.z-32*Math.cos(a))<2+Math.min(11,(h+2)*.2))touches=true
+    }
+    if(!touches&&!(attack?.i===i&&h>=-1.5&&h<=2))continue
+   }
+   if(attack?.i===i&&!attack.hit&&age-attack.start>2.85)impact(attack)
+   hitAt=age;stumbleUntil=age+2.5
+   vel.multiplyScalar(.5)
+   thump(.75,.82)
+   return
+  }
  }
  function tick(dt){
   clock=age
@@ -1863,7 +1883,7 @@ function makeCrawler(){
   lastZ=p.z
   slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(6+d*7+sv*4)))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+(305-d*55-sv*45)+openingGap(age)-125*closing-105*pressure-root.z)*pace
+  root.z+=(p.z+(355-d*55-sv*45)+openingGap(age)-125*closing-105*pressure-root.z)*pace
   root.y+=(Math.max(232,p.y+68)-root.y)*pace
   const palmDist=palm.distanceTo(p)
   const maxReach=145+sv*20
@@ -1898,7 +1918,7 @@ function makeCrawler(){
     l.start=age;l.due=age+Math.max(1.5,4.45-2.05*rush-d*.65-sv*.45);l.from.copy(l.foot)
     l.duration=Math.max(.75,1.74-.69*rush-d*.22-sv*.15)
     l.goal.copy(point(i,p.z+openingGap(age+l.duration)-136*closing+22*Math.sin(age+i)-102*pressure,p.x))
-    l.goal.x+=38*Math.cos(age*1.5+i)-(i<2?(i%2?1:-1)*66*closing:0)
+    l.goal.x+=32*Math.cos(age*1.5+i)
    }
    const duration=l.duration||1.38
    let u=clamp((age-l.start)/duration)
@@ -1920,15 +1940,15 @@ function makeCrawler(){
   const s=i%2?1:-1,row=i>>1,foot=legs[i].foot
   let f=clock*1.46+i*2.37,w=Math.sin(f),strike=attack?.i===i
   const end=foot.clone().add(V(0,54,0))
-  let a=body.clone().add(V(s*56,5,66*(row-1)))
-  const low=body.y+69+23*w,high=end.y+104
-  let knee=V(foot.x+s*(67+22*w),(low+high+Math.hypot(high-low,38))*.5,foot.z+31*Math.cos(f))
-  let spine=new T.CatmullRomCurve3([a,a.clone().add(V(s*(106+row*21),67+45*Math.cos(f),88*(row-1))),
-   a.clone().lerp(knee,.56).add(V(s*37,78+49*Math.sin(f+.8),0)),knee,
-   end.clone().add(V(s*(19+15*Math.sin(f)),93,27*Math.sin(f))),end])
+  let a=body.clone().add(V(s*76,8,68*(row-1)))
+  const low=body.y+82+20*w,high=end.y+118
+  let knee=V(foot.x+s*(34+16*w),(low+high+Math.hypot(high-low,42))*.5,foot.z+24*Math.cos(f))
+  let spine=new T.CatmullRomCurve3([a,a.clone().add(V(s*(152+row*28),74+38*Math.cos(f),94*(row-1))),
+   a.clone().lerp(knee,.52).add(V(s*62,88+38*Math.sin(f+.8),0)),knee,
+   end.clone().add(V(s*(8+10*Math.sin(f)),88,18*Math.sin(f))),end])
   spine.arcLengthDivisions=70
   // Persistent indices keep armour and lamps attached as the spine bends.
-  let n=[36,26,30][row],pts=spine.getSpacedPoints(n)
+  let n=[42,30,30][row],pts=spine.getSpacedPoints(n)
   let r=V(0,0,1)
   for(let j=0;j<n;j++){
    let u=j/n,d=pts[j+1].clone().sub(pts[j]),h=d.length(),R=51-11*u
@@ -1959,7 +1979,7 @@ function makeCrawler(){
    end.copy(C.position).add(captive.offset.clone().lerp(V(0,-19,0),lift))
   }
   const dir=Y.clone().applyQuaternion(wrist)
-  let start=body.clone().add(V(0,-50,-42))
+  let start=body.clone().add(V(0,-66,-72))
   let mid=start.clone().lerp(end,.5)
   mid.y=Math.min(start.y,end.y)-44
   mid.x+=18*Math.sin(clock*1.65)
@@ -2032,6 +2052,11 @@ function makeCrawler(){
   for(let m of pools)finish(m)
   let force=.021*Math.exp(-9*(age-shake))
   C.rotation.x+=force*Math.sin(82*(age-shake))
+  if(age-hitAt<.65){
+   const hj=Math.exp(-8.5*(age-hitAt))
+   C.rotation.x+=.058*hj*Math.sin(74*(age-hitAt))
+   C.rotation.z+=.046*hj*Math.cos(61*(age-hitAt))
+  }
  }
  return {reset:resetHunt,tick,render,contact,animateCapture,captureFX,get captive(){return captive},get snare(){return snare},get feet(){return legs.map(l=>l.foot.clone())},get frontFeet(){return legs.slice(0,2).map(l=>l.foot.z)},get attack(){return attack},set next(t){next=t},set grabAt(t){grabAt=t}}
 }
@@ -2047,7 +2072,7 @@ function reset(){
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
- flight=0;front=initialRear;bits.count=0;safeUntil=0;surgeEnd=0;nextSurgeDist=1000;surgeCount=0
+ flight=0;front=initialRear;bits.count=0;safeUntil=0;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
  if(typeof surgeTag!=='undefined')surgeTag.hidden=true
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
@@ -2479,16 +2504,18 @@ function step(dt){
  let d=hook.pos.clone().sub(p),n=d.length()
  // Roof and balcony contacts constrain movement, but only proximity finishes a pull.
  let stop=d.y<-.7*n ? 1.81 : 1.05
- let rate=boosting()?150:106
+ let slowMul=age<stumbleUntil?.5:1
+ let rate=(boosting()?150:106)*slowMul
  // Shorten only the final displacement, retaining the approach velocity.
  incoming=d.normalize().multiplyScalar(rate)
  vel.copy(incoming).multiplyScalar(Math.min(1,Math.max(0,n-stop)/(rate*dt)))
  hook.stop=stop
  }else{
+ let slowMul=age<stumbleUntil?.5:1
  let move=V(+!!keys.KeyD-!!keys.KeyA+joy.x,0,+!!keys.KeyS-!!keys.KeyW+joy.y)
  if(boosting()&&!move.lengthSq())move.z=-1
  if(move.lengthSq()>1)move.normalize()
- move.applyAxisAngle(V(0,1,0),yaw).multiplyScalar(boosting()?39:15)
+ move.applyAxisAngle(V(0,1,0),yaw).multiplyScalar((boosting()?39:15)*slowMul)
  if(vel.y<=0&&supportedAt(p))coasting=false
  if(vel.y<=0)hover-=dt
  if(coasting){
@@ -2889,6 +2916,13 @@ function draw(t){
  g.restore()}
  cable(t)
  drawProximity()
+ if(age<stumbleUntil){
+  const rem=clamp((stumbleUntil-age)/2.5),burst=Math.exp(-5*(age-hitAt))
+  const rv=g.createRadialGradient(W/2,H/2,H*.18,W/2,H/2,W*.62)
+  rv.addColorStop(0,`rgba(210,18,32,${(burst*.22).toFixed(3)})`)
+  rv.addColorStop(1,`rgba(205,16,30,${Math.min(.78,rem*.45+burst*.38).toFixed(3)})`)
+  g.fillStyle=rv;g.fillRect(0,0,W,H)
+ }
  g.save();g.translate(W/2,H/2);g.strokeStyle='#dcffff';g.lineWidth=2;g.shadowColor='black';g.shadowBlur=4
  for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.beginPath();g.moveTo(7,0);g.lineTo(13,0);g.stroke()}
  g.fillStyle='#aaffff';g.fillRect(-1,-1,3,3);g.restore()
