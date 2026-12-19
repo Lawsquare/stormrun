@@ -1,4 +1,4 @@
-const APP_VERSION='v1.9'
+const APP_VERSION='v1.10'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1928,7 +1928,8 @@ function makeCrawler(){
   const closing=ease((slowTime-1)/5)
   const targetZ=p.z+(405-d*48-sv*40)+openingGap(age)-105*closing-85*pressure
   const dz=(targetZ-root.z)*pace
-  root.z+=dz<0?Math.max(dz,-maxFwd):dz
+  // Never backpedal (+Z) when the player flies toward the monster
+  if(dz<0)root.z+=Math.max(dz,-maxFwd)
   // Soft fog-edge leash (700m) so the monster never disappears completely off the map
   if(root.z>p.z+700)root.z=p.z+700
   drift.lerp(V(root.x-prevRootX,0,root.z-prevRootZ).multiplyScalar(1/Math.max(.0001,dt)).clampLength(0,145),1-Math.exp(-dt*6))
