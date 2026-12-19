@@ -11,8 +11,6 @@ b{color:#ff405b}p{color:#c5d6e5;letter-spacing:2px;line-height:2}
 button{cursor:pointer;background:#9bf6ff;border:none;color:#071523;padding:16px 32px;font:bold 17px Arial,"Microsoft YaHei",sans-serif;letter-spacing:3px;transform:skew(-9deg);margin:16px 0;transition:background .18s,transform .18s}
 button:hover{background:#fff;transform:skew(-9deg) translateX(4px)}
 #hud{position:absolute;top:4vh;left:3vw;text-shadow:0 2px 6px black;border-left:3px solid cyan;padding-left:14px;pointer-events:none}
-#surgeTag{margin-top:8px;display:inline-block;padding:2px 8px;font:bold 11px monospace,"Microsoft YaHei",sans-serif;letter-spacing:2px;color:#fff;background:rgba(202,24,59,.86);border:1px solid rgba(255,120,145,.7);animation:surgePulse 1s ease-in-out infinite}
-@keyframes surgePulse{0%,100%{opacity:1}50%{opacity:.55}}
 strong{font:italic bold 36px monospace}
 [hidden]{display:none!important}
 #langBtn{position:fixed;top:3.5vh;right:3vw;z-index:20;margin:0;padding:8px 16px;font:bold 12px monospace,"Microsoft YaHei",sans-serif;letter-spacing:2px;color:#c9f6ff;background:rgba(7,19,34,.72);border:1px solid rgba(136,237,255,.38);backdrop-filter:blur(8px);transform:skew(-9deg);transition:all .2s ease}
@@ -88,7 +86,7 @@ strong{font:italic bold 36px monospace}
 <div id="rotateHint" hidden><div class="rot-card"><div class="rot-icon"></div><span id="rotateText">请横屏游玩</span></div></div>
 <div id="touchHud" hidden><div id="joyRing"></div><div id="joyDot"></div><button id="jumpBtn" type="button" aria-label="跳跃"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5L16 10.5L23 17.5"/><path d="M11.5 23L16 18.5L20.5 23" opacity=".62"/><line x1="11" y1="26.5" x2="21" y2="26.5" stroke-width="1.8" opacity=".45"/></svg></button><button id="pauseBtn" type="button" aria-label="暂停"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg></button></div>
 <button id="langBtn" type="button">EN / 中文</button>
-<div id="hud" hidden><small id="hudFlight">飞行里程</small><br><strong id="meters"></strong> M<br><small id="hudSurvival">生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong><br><small id="hudReach">触手距离</small><br><strong id="reachMeters" style="font-size:25px">—</strong> M<br><span id="surgeTag" hidden>狂潮突涌</span></div>
+<div id="hud" hidden><small id="hudFlight">飞行里程</small><br><strong id="meters"></strong> M<br><small id="hudSurvival">生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong><br><small id="hudReach">触手距离</small><br><strong id="reachMeters" style="font-size:25px">—</strong> M</div>
 <main id="menu">
   <section>
     <h1 id="titleText">末日海啸</h1>
@@ -132,6 +130,6 @@ strong{font:italic bold 36px monospace}
     <button id="adNext" type="button" aria-label="下一条广告"></button>
   </div>
   <a id="pitchBox" target="_blank" rel="noopener noreferrer"><span class="pitch-title"></span><span class="pitch-go"></span></a></aside>
-  <span id="verTag">v1.5</span>
+  <span id="verTag">v1.6</span>
 </main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>

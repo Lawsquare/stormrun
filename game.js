@@ -1,4 +1,4 @@
-const APP_VERSION='v1.5'
+const APP_VERSION='v1.6'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1889,8 +1889,8 @@ function makeCrawler(){
   const targetZ=p.z+(405-d*48-sv*40)+openingGap(age)-105*closing-85*pressure
   const dz=(targetZ-root.z)*pace
   root.z+=dz<0?Math.max(dz,-maxFwd):dz
-  // Soft fog-edge leash (880m) so the monster never disappears completely off the map
-  if(root.z>p.z+880)root.z=p.z+880
+  // Soft fog-edge leash (700m) so the monster never disappears completely off the map
+  if(root.z>p.z+700)root.z=p.z+700
   root.y+=(Math.max(232,p.y+68)-root.y)*pace
   const palmDist=palm.distanceTo(p)
   const maxReach=145+sv*20
@@ -2082,7 +2082,6 @@ function reset(){
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
  flight=0;front=initialRear;bits.count=0;safeUntil=0;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
- if(typeof surgeTag!=='undefined')surgeTag.hidden=true
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
@@ -2400,7 +2399,6 @@ function storm(dt){
   nextBolt=Math.min(nextBolt,age+.4)
  }
  const d=baseDiff(),sv=surgeLevel(),breathe=inBreather()
- if(typeof surgeTag!=='undefined')surgeTag.hidden=sv<=0
  let floor=gain>1e-8?Math.min(runMinimum,aperture+gain*.005):0
  const closeRate=closingTime*(1-d*.28-sv*.22)
  aperture=Math.min(1,Math.max(floor,aperture-dt/Math.max(8,closeRate)+gain*(1-aperture)/95))
@@ -2695,7 +2693,6 @@ function applyLang(){
  if(typeof jumpBtn!=='undefined')jumpBtn.setAttribute('aria-label',lang==='zh'?'跳跃':'Jump')
  if(typeof pauseBtn!=='undefined')pauseBtn.setAttribute('aria-label',lang==='zh'?'暂停':'Pause')
  if(typeof rotateText!=='undefined')rotateText.textContent=lang==='zh'?'请横屏游玩':'Rotate to landscape'
- if(typeof surgeTag!=='undefined')surgeTag.textContent=lang==='zh'?'狂潮突涌':'TIDAL SURGE'
  if(typeof updateBoardLang==='function')updateBoardLang()
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
@@ -2926,7 +2923,7 @@ function draw(t){
  cable(t)
  drawProximity()
  if(age<stumbleUntil){
-  const rem=clamp((stumbleUntil-age)/2.5),burst=Math.exp(-5*(age-hitAt))
+  const rem=T.MathUtils.clamp((stumbleUntil-age)/2.5,0,1),burst=Math.exp(-5*(age-hitAt))
   const rv=g.createRadialGradient(W/2,H/2,H*.18,W/2,H/2,W*.62)
   rv.addColorStop(0,`rgba(210,18,32,${(burst*.22).toFixed(3)})`)
   rv.addColorStop(1,`rgba(205,16,30,${Math.min(.78,rem*.45+burst*.38).toFixed(3)})`)
