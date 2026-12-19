@@ -112,6 +112,9 @@ let sky=shader(new T.SphereGeometry(1400,40,24),`
  }
  gl_FragColor=vec4(c,1.);`,{side:T.BackSide})
 let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys={},hook,hover,age,dead,blocks,particles,cell
+const isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(matchMedia('(pointer:coarse)').matches&&'ontouchstart' in window)
+const joy={id:null,sx:0,sy:0,x:0,y:0,boost:false,moved:false,t0:0}
+const look={id:null,sx:0,sy:0,x:0,y:0,moved:false,t0:0}
 const hash=(i,j,k)=>{let v=Math.sin(i*78.233+j*13.71+k*43.3)*43458.37;return v-Math.floor(v)}
 const normalMax=241
 function building(i,j){
@@ -2469,9 +2472,10 @@ function step(dt){
  vel.copy(incoming).multiplyScalar(Math.min(1,Math.max(0,n-stop)/(rate*dt)))
  hook.stop=stop
  }else{
- let move=V(+!!keys.KeyD-!!keys.KeyA,0,+!!keys.KeyS-!!keys.KeyW)
+ let move=V(+!!keys.KeyD-!!keys.KeyA+joy.x,0,+!!keys.KeyS-!!keys.KeyW+joy.y)
  if(boosting()&&!move.lengthSq())move.z=-1
- move.normalize().applyAxisAngle(V(0,1,0),yaw).multiplyScalar(boosting()?39:15)
+ if(move.lengthSq()>1)move.normalize()
+ move.applyAxisAngle(V(0,1,0),yaw).multiplyScalar(boosting()?39:15)
  if(vel.y<=0&&supportedAt(p))coasting=false
  if(vel.y<=0)hover-=dt
  if(coasting){
@@ -2507,7 +2511,7 @@ function step(dt){
  }}
  if(Math.abs(p.x-o.x)>=o.w/2+.56||Math.abs(p.z-o.z)>=o.d/2+.56||p.y>=o.h+1.8)continue
  if(k==='y')p.y=o.h+1.8
- else if(!pull&&hover>0&&vel.y<=0&&keys.KeyW){
+ else if(!pull&&hover>0&&vel.y<=0&&(keys.KeyW||joy.y<-.35)){
  p.y=Math.min(o.h+1.8,old.y+24*dt)
  if(p.y<o.h+1.8)p[k]=old[k]
  }
@@ -2639,6 +2643,8 @@ function applyLang(){
  pitchBox.href=(location.protocol==='file:'?'https://stormrun.lawsquare.cc':'')+'/advertise.html?lang='+lang
  pitchBox.querySelector('.pitch-title').textContent=lang==='zh'?'把你的作品在摩天大楼展示30天':'Display your work on the skyline for 30 days'
  pitchBox.querySelector('.pitch-go').textContent=lang==='zh'?'投放广告':'Advertise'
+ if(typeof jumpBtn!=='undefined')jumpBtn.textContent=lang==='zh'?'跳跃':'JUMP'
+ if(typeof rotateText!=='undefined')rotateText.textContent=lang==='zh'?'请横屏游玩':'Rotate to landscape'
  if(typeof updateBoardLang==='function')updateBoardLang()
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
@@ -2667,7 +2673,8 @@ function panel(m,reason='washed'){
  sfx?.zip(0)
  playingThunder?.stop()
  mode=m;if(m==='lost')lostReason=reason
- keys={};menu.hidden=hud.hidden=false
+ keys={};resetTouch();menu.hidden=hud.hidden=false
+ if(typeof touchHud!=='undefined')touchHud.hidden=true
  if(typeof langBtn!=='undefined')langBtn.hidden=false
  if(typeof moreWorks!=='undefined'){
   moreWorks.hidden=m!=='lost'&&m!=='pause'
@@ -2686,11 +2693,17 @@ go.onclick=()=>{
  mode='play';menu.hidden=true;hud.hidden=false
  if(typeof langBtn!=='undefined')langBtn.hidden=true
  if(typeof moreWorks!=='undefined'){moreWorks.hidden=true;clearTimeout(rotation)}
- world.requestPointerLock()
+ if(isMobile){
+  if(typeof touchHud!=='undefined')touchHud.hidden=false
+  document.documentElement.requestFullscreen?.().catch(()=>{})
+  screen.orientation?.lock?.('landscape').catch(()=>{})
+ }else{
+  world.requestPointerLock()
+ }
 }
-document.onpointerlockchange=()=>{if(!document.pointerLockElement&&mode==='play')panel('pause')}
+document.onpointerlockchange=()=>{if(!isMobile&&!document.pointerLockElement&&mode==='play')panel('pause')}
 onblur=()=>{if(mode==='play')panel('pause')}
-function boosting(){return mode==='play'&&(keys.ShiftLeft||keys.ShiftRight)}
+function boosting(){return mode==='play'&&(keys.ShiftLeft||keys.ShiftRight||joy.boost)}
 function jump(){
  if(crawler.captive||jumpsLeft<=0)return
  const isAir=jumpsLeft===1
@@ -2709,8 +2722,96 @@ onkeydown=e=>{
  if(e.code==='Escape'&&mode==='play')panel('pause')
 }
 onkeyup=e=>keys[e.code]=false
-onmousemove=e=>{if(mode==='play'&&!crawler.captive){yaw-=e.movementX*.002;pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.55,1.55)}}
-onmousedown=e=>{if(e.button===0)fire()}
+onmousemove=e=>{if(!isMobile&&mode==='play'&&!crawler.captive){yaw-=e.movementX*.002;pitch=T.MathUtils.clamp(pitch-e.movementY*.002,-1.55,1.55)}}
+onmousedown=e=>{if(!isMobile&&e.button===0)fire()}
+
+// Mobile landscape + floating left joystick + right-side look + tap-to-grapple + jump button
+const joyMaxR=52
+function resetTouch(){
+ joy.id=look.id=null;joy.x=joy.y=0;joy.boost=joy.moved=look.moved=false
+ if(typeof joyRing!=='undefined')joyRing.style.opacity=joyDot.style.opacity='0'
+ if(typeof jumpBtn!=='undefined')jumpBtn.classList.remove('pressed')
+}
+if(isMobile){
+ const syncOrientation=()=>{
+  const portrait=innerHeight>innerWidth
+  if(typeof rotateHint!=='undefined')rotateHint.hidden=!portrait
+  if(portrait&&mode==='play')panel('pause')
+ }
+ addEventListener('resize',syncOrientation)
+ addEventListener('orientationchange',syncOrientation)
+ syncOrientation()
+ if(typeof jumpBtn!=='undefined'){
+  jumpBtn.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();jumpBtn.classList.add('pressed');if(mode==='play')jump()},{passive:false})
+  const endJump=e=>{e.preventDefault();e.stopPropagation();jumpBtn.classList.remove('pressed')}
+  jumpBtn.addEventListener('touchend',endJump,{passive:false})
+  jumpBtn.addEventListener('touchcancel',endJump,{passive:false})
+ }
+ if(typeof pauseBtn!=='undefined'){
+  pauseBtn.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();if(mode==='play')panel('pause')},{passive:false})
+  pauseBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(mode==='play')panel('pause')})
+ }
+ const isTouchUi=el=>el&&(el===jumpBtn||el===pauseBtn||el.closest?.('#menu,#langBtn,#rotateHint'))
+ addEventListener('touchstart',e=>{
+  if(mode!=='play'||isTouchUi(e.target))return
+  e.preventDefault()
+  const now=performance.now()
+  for(const t of e.changedTouches){
+   if(t.clientX<innerWidth*.5&&joy.id===null){
+    joy.id=t.identifier;joy.sx=t.clientX;joy.sy=t.clientY;joy.x=joy.y=0;joy.boost=false;joy.moved=false;joy.t0=now
+   }else if(look.id===null){
+    look.id=t.identifier;look.sx=look.x=t.clientX;look.sy=look.y=t.clientY;look.moved=false;look.t0=now
+   }
+  }
+ },{passive:false})
+ addEventListener('touchmove',e=>{
+  if(mode!=='play')return
+  let handled=false
+  for(const t of e.changedTouches){
+   if(t.identifier===joy.id){
+    handled=true
+    let dx=t.clientX-joy.sx,dy=t.clientY-joy.sy,dist=Math.hypot(dx,dy)
+    if(!joy.moved&&dist>10){
+     joy.moved=true
+     joyRing.style.left=joy.sx+'px';joyRing.style.top=joy.sy+'px'
+     joyRing.style.opacity=joyDot.style.opacity='1'
+    }
+    if(joy.moved){
+     const cl=Math.min(dist,joyMaxR),nx=dist>0?dx/dist:0,ny=dist>0?dy/dist:0
+     joyDot.style.left=(joy.sx+nx*cl)+'px';joyDot.style.top=(joy.sy+ny*cl)+'px'
+     joy.x=(nx*cl)/joyMaxR;joy.y=(ny*cl)/joyMaxR
+     joy.boost=joy.y<-.72&&cl>joyMaxR*.78
+    }
+   }else if(t.identifier===look.id){
+    handled=true
+    const dx=t.clientX-look.x,dy=t.clientY-look.y
+    look.x=t.clientX;look.y=t.clientY
+    if(!look.moved&&Math.hypot(t.clientX-look.sx,t.clientY-look.sy)>10)look.moved=true
+    if(!crawler.captive){
+     yaw-=dx*.0052
+     pitch=T.MathUtils.clamp(pitch-dy*.0044,-1.55,1.55)
+    }
+   }
+  }
+  if(handled)e.preventDefault()
+ },{passive:false})
+ const endTouch=e=>{
+  if(mode!=='play')return
+  const now=performance.now()
+  for(const t of e.changedTouches){
+   if(t.identifier===joy.id){
+    if(!joy.moved&&now-joy.t0<260)fire()
+    joy.id=null;joy.x=joy.y=0;joy.boost=joy.moved=false
+    joyRing.style.opacity=joyDot.style.opacity='0'
+   }else if(t.identifier===look.id){
+    if(!look.moved&&now-look.t0<260)fire()
+    look.id=null;look.moved=false
+   }
+  }
+ }
+ addEventListener('touchend',endTouch,{passive:false})
+ addEventListener('touchcancel',endTouch,{passive:false})
+}
 
 function screen(v){
  let a=v.clone().applyMatrix4(C.matrixWorldInverse)

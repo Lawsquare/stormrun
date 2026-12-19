@@ -1,6 +1,7 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>末日海啸</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>末日海啸</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#080f1b;color:#effaff;font:14px Arial,"Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#080f1b;color:#effaff;font:14px Arial,"Microsoft YaHei",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{touch-action:none}
 canvas,main{position:fixed;inset:0;width:100%;height:100%}
 main{background:linear-gradient(0deg,#020814ec,transparent 57%),linear-gradient(90deg,#02091792,transparent 65%);display:flex;align-items:flex-end;justify-content:space-between;gap:4vw;padding:6vw}
 section{position:relative;min-width:0}
@@ -64,9 +65,23 @@ strong{font:italic bold 36px monospace}
 #rankMe{font:11px monospace,"Microsoft YaHei",sans-serif;color:#8ab2c6;border-top:1px solid rgba(184,235,255,.16);padding-top:6px;display:flex;justify-content:space-between;gap:8px}
 #menu:has(#moreWorks:not([hidden])){overflow-y:auto;align-items:center}
 @media(max-width:760px){main{flex-direction:column;overflow:auto}main section{margin-top:auto;width:100%}#moreWorks{width:min(100%,470px)}h1{font-size:46px}}
-@media(max-height:540px){#moreWorks{margin-block:auto}h1{font-size:44px}}
+@media(max-height:540px){#moreWorks{margin-block:auto}h1{font-size:44px}main{padding:3vw 4vw;gap:3vw}button#go{padding:11px 22px;font-size:15px;margin:8px 0}#boardBox{padding:8px 10px;gap:5px;margin-top:4px}#rankList{max-height:110px}}
+#rotateHint{position:fixed;inset:0;z-index:50;background:rgba(5,12,22,.96);display:grid;place-items:center;text-align:center;padding:24px}
+#rotateHint .rot-card{display:grid;place-items:center;gap:14px;color:#dff7ff;font:700 16px/1.6 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:1px}
+#rotateHint .rot-icon{width:46px;height:46px;border:2px solid #9bf6ff;border-radius:8px;position:relative;animation:rotPhone 2.2s ease-in-out infinite}
+#rotateHint .rot-icon:after{content:"";position:absolute;bottom:5px;left:50%;width:12px;height:2px;background:#9bf6ff;transform:translateX(-50%)}
+@keyframes rotPhone{0%,20%{transform:rotate(0deg)}55%,80%{transform:rotate(90deg)}100%{transform:rotate(0deg)}}
+#touchHud{position:fixed;inset:0;z-index:15;pointer-events:none;touch-action:none}
+#joyRing{position:fixed;width:104px;height:104px;margin:-52px 0 0 -52px;border-radius:50%;border:1px solid rgba(184,235,255,.32);background:rgba(8,21,34,.16);opacity:0;transition:opacity .12s ease;pointer-events:none}
+#joyDot{position:fixed;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:rgba(198,248,255,.82);box-shadow:0 0 10px rgba(136,237,255,.45);opacity:0;transition:opacity .12s ease;pointer-events:none}
+#jumpBtn{position:fixed;right:max(24px,4.5vw);bottom:max(24px,10vh);width:70px;height:70px;margin:0;padding:0;transform:none;border-radius:50%;pointer-events:auto;touch-action:none;background:rgba(8,21,34,.42);border:1px solid rgba(184,235,255,.5);color:rgba(235,250,255,.92);backdrop-filter:blur(4px);font:700 13px/1 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:1px}
+#jumpBtn:hover,#jumpBtn.pressed{transform:none;background:rgba(155,246,255,.34);border-color:#9bf6ff;color:#fff}
+#pauseBtn{position:fixed;top:max(14px,3vh);right:max(16px,3vw);width:38px;height:38px;margin:0;padding:0;transform:none;border-radius:50%;pointer-events:auto;touch-action:none;background:rgba(8,21,34,.42);border:1px solid rgba(184,235,255,.36);color:rgba(235,250,255,.88);backdrop-filter:blur(4px);font:700 12px/1 monospace;letter-spacing:0}
+#pauseBtn:hover{transform:none;background:rgba(155,246,255,.28);color:#fff}
 </style>
 <canvas id="world"></canvas><canvas id="fx"></canvas>
+<div id="rotateHint" hidden><div class="rot-card"><div class="rot-icon"></div><span id="rotateText">请横屏游玩</span></div></div>
+<div id="touchHud" hidden><div id="joyRing"></div><div id="joyDot"></div><button id="jumpBtn" type="button">跳跃</button><button id="pauseBtn" type="button" aria-label="暂停">❚❚</button></div>
 <button id="langBtn" type="button">EN / 中文</button>
 <div id="hud" hidden><small id="hudFlight">飞行里程</small><br><strong id="meters"></strong> M<br><small id="hudSurvival">生存时间</small><br><strong id="survival" style="font-size:25px">00:00.0</strong><br><small id="hudReach">触手距离</small><br><strong id="reachMeters" style="font-size:25px">—</strong> M</div>
 <main id="menu">
