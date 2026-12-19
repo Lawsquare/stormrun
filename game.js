@@ -1,4 +1,4 @@
-const APP_VERSION='v1.3'
+const APP_VERSION='v1.4'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1813,11 +1813,11 @@ function makeCrawler(){
  }
  const openingGap=t=>300*(1-ease(t/9))
  let attack=null,next,cycle=0,shake=-10,clock=0
- const point=(i,z,x)=>V(x+(i%2?1:-1)*[165,295,245][i>>1],deckY,z+[-95,65,245][i>>1])
+ const point=(i,z,x)=>V(x+(i%2?1:-1)*[165,295,245][i>>1],deckY,z+[-85,75,260][i>>1])
  function resetHunt(){
   snare=captive=null;grabAt=12+Math.random()*3
   next=8+Math.random()*4;attack=null;shake=-10;clock=cycle=0
-  lastZ=p.z;slowTime=0;root.set(0,255,p.z+355+openingGap(0));legs.length=0
+  lastZ=p.z;slowTime=0;root.set(0,255,p.z+405+openingGap(0));legs.length=0
   closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
   wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
@@ -1875,15 +1875,15 @@ function makeCrawler(){
  function tick(dt){
   clock=age
   const d=baseDiff(),sv=surgeLevel()
-  const rush=Math.min(1,urgency(age)+d*.25+sv*.35),pressure=ease((age-3)/5)*(rush-.5)
-  const pace=1-Math.exp(-dt*(.66+1.52*rush+d*.35+sv*.45))
+  const rush=Math.min(1,urgency(age)+d*.22+sv*.30),pressure=ease((age-3)/5)*(rush-.5)
+  const pace=1-Math.exp(-dt*(.55+1.15*rush+d*.28+sv*.38))
   root.x+=(p.x-root.x)*pace
   // Accumulate a closing gap when forward progress falls below escalating minimum pace.
   const advance=Math.max(0,lastZ-p.z)
   lastZ=p.z
-  slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(6+d*7+sv*4)))
+  slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(5.5+d*6+sv*3.5)))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+(355-d*55-sv*45)+openingGap(age)-125*closing-105*pressure-root.z)*pace
+  root.z+=(p.z+(405-d*48-sv*40)+openingGap(age)-105*closing-85*pressure-root.z)*pace
   root.y+=(Math.max(232,p.y+68)-root.y)*pace
   const palmDist=palm.distanceTo(p)
   const maxReach=145+sv*20
