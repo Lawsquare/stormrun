@@ -1,4 +1,4 @@
-const APP_VERSION='v1.8'
+const APP_VERSION='v1.9'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1735,8 +1735,24 @@ function makeCrawler(){
  const urgency=t=>.5+.5*Math.cos((t-10)*tau/16)
  const drift=V(),load=V()
  let releaseAt=0,compression=0
- const bodyAt=()=>root.clone().add(load).add(V(0,3*Math.cos(clock*1.65),0))
- const eyeAt=()=>bodyAt().add(V(0,6,-125))
+ const swingVelocity=V(),bank=new T.Quaternion(),angles=new T.Euler()
+ const bodyAt=()=>root.clone().add(load)
+ const eyeAt=()=>bodyAt().add(V(0,6,-125).applyQuaternion(bank))
+ // Suspended mass: staggered anchors pull the shell off centre, then it coasts back.
+ function suspendCore(dt,sway,heave,pull,rush){
+  const phase=clock*1.8+.44*Math.sin(clock*.92)
+  const target=V(44*Math.sin(phase)+23*sway-drift.x*.3,
+   94+36*Math.sin(phase*1.43+.6)+12*heave-2*compression-20*rush,
+   14*Math.cos(phase)-26*pull)
+  for(let remaining=dt;remaining>0;remaining-=1/90){
+   const h=Math.min(remaining,1/90)
+   swingVelocity.addScaledVector(target.clone().sub(load),15*h).multiplyScalar(Math.exp(-4.1*h))
+   load.addScaledVector(swingVelocity,h)
+  }
+  angles.set(-.19+.00085*swingVelocity.y-.045*pull,
+   .0014*load.x,-.0031*load.x-.0007*swingVelocity.x,'YXZ')
+  bank.setFromEuler(angles)
+ }
  function grabSound(descend){
   if(!sound||mode!=='play')return
   sfx?.grab(descend)
@@ -1745,7 +1761,7 @@ function makeCrawler(){
  let closeReady=0
  function palmRest(){
   const b=bodyAt()
-  const rest=b.clone().add(V(22*Math.sin(clock*1.26),-74+10*Math.sin(clock*1.76),-135))
+  const rest=b.clone().add(V(22*Math.sin(clock*1.26),-74-load.y*.88+10*Math.sin(clock*1.76),-135))
   const offset=p.z+52-rest.z
   rest.z+=(offset+Math.hypot(offset,16))*.5
   // Keep the palm strictly in front of the core shell (core front is at b.z - 95) so it never clips into the body!
@@ -1820,6 +1836,7 @@ function makeCrawler(){
   snare=captive=null;grabAt=12+Math.random()*3
   next=8+Math.random()*4;attack=null;shake=-10;clock=cycle=0
   lastZ=p.z;slowTime=0;root.set(0,255,p.z+405+openingGap(0));legs.length=0
+  load.set(0,94,0);swingVelocity.set(0,0,0);bank.identity()
   closeReady=0;palm.copy(palmRest());aim.copy(p).sub(palm).normalize()
   wristFrame.setFromUnitVectors(Y,aim);socket.copy(palm).addScaledVector(aim,19)
   for(let i=0;i<6;i++){
@@ -1827,7 +1844,7 @@ function makeCrawler(){
    legs.push({foot,from:foot.clone(),goal:foot.clone(),duration:0,lift:0,start:-10,landed:-10})
   }
   releaseAt=compression=0
-  drift.set(0,0,0);load.set(0,0,0)
+  drift.set(0,0,0)
  }
  // Release the most stretched anchor first. Each cable has its own reach.
  function castAnchor(rush){
@@ -1973,7 +1990,7 @@ function makeCrawler(){
     if(y>deckY)for(let k=0;k<7;k++)burst(l.foot.x+40*Math.cos(k*tau/7),y,l.foot.z+40*Math.sin(k*tau/7),20)
    }
   }
-  load.lerp(V(12*sway,3*heave-compression,-16*pull),1-Math.exp(-dt*9))
+  suspendCore(dt,sway,heave,pull,rush)
   contact()
  }
  function anchorPull(l){
@@ -1985,7 +2002,7 @@ function makeCrawler(){
   const strike=attack?.i===i,lift=l.lift
   const wrist=V(-s*.72*lift,-1+.76*lift,-lift).normalize()
   const end=foot.clone().addScaledVector(wrist,-54)
-  const a=body.clone().add(V(s*70,12,55*(row-1)))
+  const a=body.clone().add(V(s*70,12,55*(row-1)).applyQuaternion(bank))
   // The actuator pulse travels along the entire cable, with a locked distal end.
   const phase=clock*1.42+i*2.31
   const curl=strike?(age-attack.start)/2.9:l.duration?(age-l.start)/l.duration:2
@@ -2041,7 +2058,7 @@ function makeCrawler(){
    end.copy(C.position).add(captive.offset.clone().lerp(V(0,-19,0),lift))
   }
   const dir=Y.clone().applyQuaternion(wrist)
-  let start=body.clone().add(V(0,-66,-72))
+  let start=body.clone().add(V(0,-66,-72).applyQuaternion(bank))
   let mid=start.clone().lerp(end,.5)
   mid.y=Math.min(start.y,end.y)-44
   mid.x+=18*Math.sin(clock*1.65)
@@ -2095,7 +2112,7 @@ function makeCrawler(){
   graspArm(body)
   measuring=false
   if(mode==='play')tentacleGap=captive?0:Math.max(0,body.distanceTo(p)-105)
-  base=body;orient(V(0,0,-1),V(1,0,0))
+  base=body;orient(V(0,0,-1).applyQuaternion(bank),V(1,0,0).applyQuaternion(bank))
   piece(orb,dark,0,0,0,122,109,95)
   for(let s of [-1,1]){
    piece(orb,iron,s*68,22,26,54,76,60)
