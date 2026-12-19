@@ -1,4 +1,4 @@
-const APP_VERSION='v1.1'
+const APP_VERSION='v1.2'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1850,21 +1850,7 @@ function makeCrawler(){
   if(dirty)rebuild()
  }
  function contact(){
-  for(let i=0;i<legs.length;i++){
-   const f=legs[i].foot,h=p.y-f.y,r=Math.hypot(p.x-f.x,p.z-f.z)
-   if(h< -1.5||h>75||r>44)continue
-   // Five tapered claws surround a hollow space below the solid foot.
-   if(h<39){
-    let touches=false
-    for(let j=0;j<5;j++){
-     let a=j*tau/5
-     if(Math.hypot(p.x-f.x-32*Math.sin(a),p.z-f.z-32*Math.cos(a))<2+Math.min(11,(h+2)*.2))touches=true
-    }
-    if(!touches&&!(attack?.i===i&&h>=-1.5&&h<=2))continue
-   }
-   if(attack?.i===i&&!attack.hit&&age-attack.start>2.85)impact(attack)
-   panel('lost','crushed');return
-  }
+  // Touching the crawler's legs no longer causes instant game-over; legs provide visual spectacle & building destruction only.
  }
  function tick(dt){
   clock=age
