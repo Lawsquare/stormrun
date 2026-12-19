@@ -125,9 +125,12 @@ function building(i,j){
  let cbd=1-T.MathUtils.smoothstep(u,.11,.27)
  const empty=()=>({i,j,x:i*55,z:j*55,w:0,h:0,d:0,type:'empty',cbd,id:i+','+j,b:new T.Box3()})
  const nearSpawn=Math.abs(i)<=2&&j>=-3&&j<=3
+ // Cyclic Ruin Gap Zones after ~1210m (275m sparse stretches every 1100m testing long-range grapple aim!)
+ const ruinZone=dist>=22&&(dist%20)>=12&&(dist%20)<=16
+ if(ruinZone&&hash(i,j,511)<.58)return empty()
  // Macro-block 4x4 grid for 8-9x mega-blocks & 3-block-long horizontal/vertical slabs
  let mi=Math.floor(i/4),mj=Math.floor(j/4),li=i-mi*4,lj=j-mj*4
- if(!nearSpawn&&!(mi===0&&(mj===0||mj===-1))){
+ if(!nearSpawn&&!ruinZone&&!(mi===0&&(mj===0||mj===-1))){
   let macro=hash(mi,mj,201)
   if(macro<.22){
    // Mega-complex: 8 to 9 blocks fused into one colossal wide building!
@@ -1269,6 +1272,11 @@ const makeCourse=()=>({
 let course=makeCourse()
 const remnants=new Map(),exposed=new Map()
 let front=initialRear,flight=0,safeUntil=0
+let surgeEnd=0,nextSurgeDist=1000,surgeCount=0
+const runDist=()=>Math.max(0,-furthestZ)
+const baseDiff=()=>T.MathUtils.clamp((runDist()-750)/5250,0,1)
+const surgeLevel=()=>age<surgeEnd?Math.min(1,(surgeEnd-age)/1.2,1):0
+const inBreather=()=>surgeEnd>0&&age>=surgeEnd&&age<surgeEnd+5.5
 function protectedByHook(){return hook?.hit||age<safeUntil}
 const deckY=81,paving=new Map(),sunk=new Set()
 let erosionAt=0
@@ -1600,7 +1608,7 @@ function updateLightning(){
  buildStorm()
  strikeFrames=3
  stormDistance=.06+Math.random()*.24
- boltAt=age;nextBolt=age+7+Math.random()*11;thunderAt=boltAt+spreadTime+.05+stormDistance*.18
+ boltAt=age;nextBolt=age+(surgeLevel()>0?(2.2+Math.random()*3.0):(7+Math.random()*11));thunderAt=boltAt+spreadTime+.05+stormDistance*.18
  }
  const u=age-boltAt
  // Count displayed frames, independent of the physics step and refresh rate.
@@ -1858,26 +1866,28 @@ function makeCrawler(){
  }
  function tick(dt){
   clock=age
-  const rush=urgency(age),pressure=ease((age-3)/5)*(rush-.5)
-  const pace=1-Math.exp(-dt*(.66+1.52*rush))
+  const d=baseDiff(),sv=surgeLevel()
+  const rush=Math.min(1,urgency(age)+d*.25+sv*.35),pressure=ease((age-3)/5)*(rush-.5)
+  const pace=1-Math.exp(-dt*(.66+1.52*rush+d*.35+sv*.45))
   root.x+=(p.x-root.x)*pace
-  // Accumulate a closing gap only when forward progress falls below 6 m/s.
+  // Accumulate a closing gap when forward progress falls below escalating minimum pace.
   const advance=Math.max(0,lastZ-p.z)
   lastZ=p.z
-  slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/6))
+  slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(6+d*7+sv*4)))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+450+openingGap(age)-177*closing-160*pressure-root.z)*pace
+  root.z+=(p.z+(450-d*65-sv*55)+openingGap(age)-177*closing-160*pressure-root.z)*pace
   root.y+=(Math.max(236,p.y+72)-root.y)*pace
-  const close=socket.distanceToSquared(p)<75*75
+  const close=socket.distanceToSquared(p)<(75+d*10+sv*8)*(75+d*10+sv*8)
   if(!snare&&(!attack||close)&&(age>=grabAt||(close&&age>=closeReady&&grabAt!==Infinity))){
    const axis=p.clone().sub(palm)
    if(axis.lengthSq()<.001)axis.copy(aim)
    axis.normalize()
-   const wind=close ? .21 : .42,travel=close ? .19 : .32
+   const quick=1-d*.16-sv*.12
+   const wind=(close ? .21 : .42)*quick,travel=(close ? .19 : .32)*quick
    snare={start:age,target:p.clone(),previous:p.clone(),axis,origin:palm.clone(),
     wind,travel,hitAt:wind+travel,rotation:wristFrame.clone(),aligned:facing(axis),pullback:close?18:42}
-   closeReady=age+2.6
-   grabAt=age+8.5-3.5*rush+Math.random()
+   closeReady=age+Math.max(1.6,2.6-d*.6-sv*.4)
+   grabAt=age+Math.max(3.0,8.5-3.5*rush-d*1.8-sv*1.2)+Math.random()
    grabSound(false)
   }
   movePalm(dt)
@@ -1894,8 +1904,8 @@ function makeCrawler(){
     continue
    }
    if(age>=l.due){
-    l.start=age;l.due=age+4.45-2.05*rush;l.from.copy(l.foot)
-    l.duration=1.74-.69*rush
+    l.start=age;l.due=age+Math.max(1.5,4.45-2.05*rush-d*.65-sv*.45);l.from.copy(l.foot)
+    l.duration=Math.max(.75,1.74-.69*rush-d*.22-sv*.15)
     l.goal.copy(point(i,p.z+openingGap(age+l.duration)-136*closing+22*Math.sin(age+i)-102*pressure,p.x))
     l.goal.x+=38*Math.cos(age*1.5+i)-(i<2?(i%2?1:-1)*66*closing:0)
    }
@@ -2046,7 +2056,8 @@ function reset(){
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
- flight=0;front=initialRear;bits.count=0;safeUntil=0
+ flight=0;front=initialRear;bits.count=0;safeUntil=0;surgeEnd=0;nextSurgeDist=1000;surgeCount=0
+ if(typeof surgeTag!=='undefined')surgeTag.hidden=true
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
@@ -2342,7 +2353,7 @@ function erode(){
  if(nearest>0){exposed.delete(b.id);continue}
  if(!exposed.has(b.id))exposed.set(b.id,age)
  let elapsed=age-exposed.get(b.id)
- if(elapsed<3.2+hash(b.i,b.j,29)*2.2)continue
+ if(elapsed<(3.2-baseDiff()*1.1-surgeLevel()*.6)+hash(b.i,b.j,29)*1.8)continue
  dead.add(b.id);exposed.delete(b.id);dirty=true
  let distance=Math.hypot(b.z-p.z,b.x-p.x)
  if(distance<475&&b.h>deckY){
@@ -2358,12 +2369,23 @@ function storm(dt){
  // Count new forward ground only. Strafing and jumps do not buy space.
  let gain=Math.max(0,furthestZ-p.z)
  furthestZ=Math.min(furthestZ,p.z)
+ // Trigger cyclic 14s Tidal Surges every ~1100m
+ if(runDist()>=nextSurgeDist){
+  surgeCount++;surgeEnd=age+14;nextSurgeDist+=1100
+  nextBolt=Math.min(nextBolt,age+.4)
+ }
+ const d=baseDiff(),sv=surgeLevel(),breathe=inBreather()
+ if(typeof surgeTag!=='undefined')surgeTag.hidden=sv<=0
  let floor=gain>1e-8?Math.min(runMinimum,aperture+gain*.005):0
- aperture=Math.min(1,Math.max(floor,aperture-dt/closingTime+gain*(1-aperture)/95))
- openingSlope=Math.tan(24*aperture*Math.PI/180)
- // The rear keeps following, even on a slow run, without overtaking the open end.
- let chase=front-dt*(9.5+Math.min(13,age*.155))
- front=Math.min(front,p.z+222,Math.max(chase,p.z+148*aperture))
+ const closeRate=closingTime*(1-d*.28-sv*.22)
+ aperture=Math.min(1,Math.max(floor,aperture-dt/Math.max(8,closeRate)+gain*(1-aperture)/95))
+ const maxAngle=24-d*6.5-sv*3.0
+ openingSlope=Math.tan(maxAngle*aperture*Math.PI/180)
+ // Escalating wave chase + cyclic Surge bursts + 5.5s breather recovery
+ const speedNow=9.5+Math.min(13,age*.155)+d*24+sv*(14+d*8)-(breathe?6:0)
+ let chase=front-dt*Math.max(8,speedNow)
+ const rearBuf=(148-d*54-sv*26+(breathe?18:0))*aperture
+ front=Math.min(front,p.z+222,Math.max(chase,p.z+Math.max(44,rearBuf)))
  if(age>=erosionAt){erode();erosionAt=age+.12}
 }
 function checkFlood(){
@@ -2646,6 +2668,7 @@ function applyLang(){
  if(typeof jumpBtn!=='undefined')jumpBtn.setAttribute('aria-label',lang==='zh'?'跳跃':'Jump')
  if(typeof pauseBtn!=='undefined')pauseBtn.setAttribute('aria-label',lang==='zh'?'暂停':'Pause')
  if(typeof rotateText!=='undefined')rotateText.textContent=lang==='zh'?'请横屏游玩':'Rotate to landscape'
+ if(typeof surgeTag!=='undefined')surgeTag.textContent=lang==='zh'?'狂潮突涌':'TIDAL SURGE'
  if(typeof updateBoardLang==='function')updateBoardLang()
  document.querySelectorAll('[data-work]').forEach(el=>{
   const [idx,field]=el.dataset.work.split('-')
