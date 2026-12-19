@@ -1,4 +1,4 @@
-const APP_VERSION='v1.4'
+const APP_VERSION='v1.5'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1877,13 +1877,20 @@ function makeCrawler(){
   const d=baseDiff(),sv=surgeLevel()
   const rush=Math.min(1,urgency(age)+d*.22+sv*.30),pressure=ease((age-3)/5)*(rush-.5)
   const pace=1-Math.exp(-dt*(.55+1.15*rush+d*.28+sv*.38))
-  root.x+=(p.x-root.x)*pace
+  // Honest physical speed cap: players who chain fast grapples can genuinely outrun the monster!
+  const maxFwd=(35+d*24+sv*18)*dt,maxLat=(42+d*16+sv*12)*dt
+  const dx=(p.x-root.x)*pace
+  root.x+=T.MathUtils.clamp(dx,-maxLat,maxLat)
   // Accumulate a closing gap when forward progress falls below escalating minimum pace.
   const advance=Math.max(0,lastZ-p.z)
   lastZ=p.z
   slowTime=Math.max(0,Math.min(6,slowTime+dt-advance/(5.5+d*6+sv*3.5)))
   const closing=ease((slowTime-1)/5)
-  root.z+=(p.z+(405-d*48-sv*40)+openingGap(age)-105*closing-85*pressure-root.z)*pace
+  const targetZ=p.z+(405-d*48-sv*40)+openingGap(age)-105*closing-85*pressure
+  const dz=(targetZ-root.z)*pace
+  root.z+=dz<0?Math.max(dz,-maxFwd):dz
+  // Soft fog-edge leash (880m) so the monster never disappears completely off the map
+  if(root.z>p.z+880)root.z=p.z+880
   root.y+=(Math.max(232,p.y+68)-root.y)*pace
   const palmDist=palm.distanceTo(p)
   const maxReach=145+sv*20
@@ -1917,7 +1924,9 @@ function makeCrawler(){
    if(age>=l.due){
     l.start=age;l.due=age+Math.max(1.5,4.45-2.05*rush-d*.65-sv*.45);l.from.copy(l.foot)
     l.duration=Math.max(.75,1.74-.69*rush-d*.22-sv*.15)
-    l.goal.copy(point(i,p.z+openingGap(age+l.duration)-136*closing+22*Math.sin(age+i)-102*pressure,p.x))
+    // Anchor legs to the monster's real body position (root.z / root.x) so outrunning it truly leaves the whole monster behind!
+    const legBaseZ=root.z-395
+    l.goal.copy(point(i,legBaseZ+22*Math.sin(age+i),root.x))
     l.goal.x+=32*Math.cos(age*1.5+i)
    }
    const duration=l.duration||1.38
