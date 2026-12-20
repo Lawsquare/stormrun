@@ -1,4 +1,4 @@
-const APP_VERSION='v1.17'
+const APP_VERSION='v1.18'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -3053,6 +3053,13 @@ function draw(t){
  g.restore()}
  cable(t)
  drawProximity()
+ if(wetSince!==null){
+  const rem=T.MathUtils.clamp(1-(age-wetSince)/2,0,1)
+  const bw=84,bh=3,bx=Math.round(W/2-bw/2),by=Math.round(H/2+28)
+  g.fillStyle='rgba(0,0,0,.45)';g.fillRect(bx,by,bw,bh)
+  const r=Math.round(220+35*(1-rem)),gr=Math.round(245*rem*rem),bl=Math.round(255*rem*rem*rem)
+  g.fillStyle=`rgb(${r},${gr},${bl})`;g.fillRect(bx,by,bw*rem,bh)
+ }
  if(age<stumbleUntil){
   const rem=T.MathUtils.clamp((stumbleUntil-age)/2.5,0,1),burst=Math.exp(-5*(age-hitAt))
   const rv=g.createRadialGradient(W/2,H/2,H*.18,W/2,H/2,W*.62)
