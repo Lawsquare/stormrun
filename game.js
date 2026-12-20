@@ -1,4 +1,4 @@
-const APP_VERSION='v1.41'
+const APP_VERSION='v1.42'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3132,6 +3132,80 @@ function showSlide(i){
   else showSlide(slide+1)
  },4500)
 }
+// Distances in metres. City pairs are rounded great-circle distances, not routes.
+const runScales=[
+ [1,1,'米尺','metre rulers'],[10,10,'10 米跳台','10 m diving platforms'],
+ [50,50,'50 米泳池','Olympic pool lengths'],[200,105,'足球场','football pitches'],
+ [600,400,'跑道','track laps'],[828,828,'哈利法塔','Burj Khalifas'],
+ [2000,400,'跑道','track laps'],[2737,2737,'金门大桥','Golden Gate Bridges'],
+ [5000,5000,'5 公里长跑','5K runs'],[8849,8848.86,'珠峰','Everests'],
+ [12000,10000,'10 公里长跑','10K runs'],[21097,21097.5,'半程马拉松','half marathons'],
+ [42195,42195,'全程马拉松','marathons'],[100000,100000,'百公里越野赛','100 km ultras'],
+ [342000,342000,'伦敦到巴黎','London to Paris'],
+ [404000,404000,'东京到大阪','Tokyo to Osaka'],
+ [558000,558000,'洛杉矶到旧金山','Los Angeles to San Francisco'],
+ [1065000,1065000,'上海到北京','Shanghai to Beijing'],
+ [1147000,1147000,'芝加哥到纽约','Chicago to New York'],
+ [2102000,2102000,'北京到东京','Beijing to Tokyo'],
+ [3944000,3944000,'纽约到洛杉矶','New York to Los Angeles'],
+ [5585000,5585000,'纽约到伦敦','New York to London'],
+ [7790000,7790000,'悉尼到东京','Sydney to Tokyo'],
+ [10159000,10159000,'芝加哥到东京','Chicago to Tokyo'],
+ [40075000,40075000,'地球赤道','Earth']
+]
+function compareRun(m,zh){
+ if(m<1)return zh?'离飞出第一米只差一点':'Just short of your first metre'
+ const [start,length,name,en]=runScales.filter(row=>row[0]<=m).pop()
+ const ratio=m/length,n=Number(ratio.toFixed(1))
+ const count=n.toLocaleString(zh?'zh-CN':'en-US')
+ if(start===40075000)return zh?'沿赤道，约能绕地球 '+count+' 圈':'About '+count+' laps around Earth’s equator'
+ if(start>=342000)return zh?'约等于从'+name+'的直线距离'+(n===1?'':' × '+count):
+  'About '+(n===1?'':count+' × ')+en+' as the crow flies'
+ if(!zh){
+  const single={'metre rulers':'metre ruler','10 m diving platforms':'10 m diving platform','Olympic pool lengths':'Olympic pool length','football pitches':'football pitch','track laps':'track lap','Burj Khalifas':'Burj Khalifa','Golden Gate Bridges':'Golden Gate Bridge','Everests':'Everest'}
+  return 'About '+count+' '+(n===1?(single[en]||en.slice(0,-1)):en)
+ }
+ const approx=ratio===n?'':'约'
+ if(name==='跑道')return '相当于在 400 米跑道上跑了'+approx+' '+count+' 圈'
+ if(name==='足球场'&&Math.ceil(ratio)-ratio>0&&Math.ceil(ratio)-ratio<.24)return '差不多能飞过 '+Math.ceil(ratio)+' 个首尾相接的足球场'
+ if(name==='珠峰'||name==='哈利法塔'||start===10)return '相当于'+name+'高度的'+approx+' '+count+' 倍'
+ if(start===2737)return '相当于'+approx+' '+count+' 座金门大桥首尾相接'
+ if(start===5000||start===12000||start===100000){
+  const whole=Math.floor(ratio),left=m-whole*length
+  if(!left)return '相当于绕 400 米跑道跑了 '+(m/400).toLocaleString('zh-CN')+' 圈'
+  return '跑完 '+(whole*length/1000)+' 公里，还能再跑 '+left.toLocaleString('zh-CN')+' 米'
+ }
+ if(start>=5000)return '相当于跑了'+approx+' '+count+' 场'+name
+ if(start===50)return '相当于'+approx+' '+count+' 个 50 米泳池首尾相接'
+ if(start===1)return '相当于 '+count+' 把米尺首尾相接'
+ return '相当于'+approx+' '+count+' 个'+name+'的长度'
+}
+let personalBest=0,newBest=false
+try{personalBest=Number(localStorage.getItem('stormrun_best_m'))||0}catch{}
+function recordRun(){
+ const m=Math.floor(flight)
+ newBest=personalBest>0&&m>personalBest
+ if(m>personalBest){
+  personalBest=m
+  try{localStorage.setItem('stormrun_best_m',String(m))}catch{}
+ }
+}
+function drawResult(L){
+ const m=Math.floor(flight),zh=lang==='zh',lost=mode==='lost'
+ const note=document.getElementById('runScale')
+ note.hidden=!lost
+ score.classList.toggle('highlight',lost&&(m>=5000||newBest))
+ score.classList.toggle('epic',lost&&m>=10000)
+ if(!lost){score.textContent=L.score(m,clockText());return}
+ const value=document.createElement('span')
+ value.className='runMeters'
+ value.textContent=m.toLocaleString(zh?'zh-CN':'en-US')+(zh?' 米':' M')
+ const tag=newBest?(zh?'个人新纪录':'NEW BEST'):m>=10000?(zh?'突破万米':'10K+'):m>=5000?(zh?'突破五公里':'5K+'):(zh?'你的本局成绩':'YOUR RUN')
+ const badge=document.createElement('span'),timeLabel=document.createElement('span')
+ badge.textContent=tag;timeLabel.textContent=(zh?'/ 生存 ':'/ ')+clockText()
+ score.replaceChildren(badge,value,timeLabel)
+ note.textContent=compareRun(m,zh)
+}
 function applyLang(){
  const L=I18N[lang]
  document.documentElement.lang=lang==='en'?'en':'zh-CN'
@@ -3160,7 +3234,7 @@ function applyLang(){
   go.textContent=L.start
  }else if(mode==='lost'||mode==='pause'){
   titleText.textContent=mode==='lost'?(L[lostReason]||L.washed):L.pause
-  score.textContent=L.score(Math.floor(flight),clockText())
+  drawResult(L)
   go.textContent=mode==='lost'?L.retry:L.resume
  }
 }
@@ -3191,34 +3265,51 @@ function revealResult(){
   return anim
  }
  for(const el of controls)el.inert=true
- const lines=[titleText,score]
+ const lines=[titleText,score,document.getElementById('runScale')]
+ const big=score.classList.contains('highlight'),epic=score.classList.contains('epic')
  const boxes=lines.map(el=>{
   const range=document.createRange()
   range.selectNodeContents(el)
   return {text:range.getBoundingClientRect(),box:el.getBoundingClientRect()}
  })
- const scales=boxes.map(({text},i)=>Math.min(i?1.38:1.12,innerWidth*.85/Math.max(1,text.width)))
+ const scales=boxes.map(({text},i)=>Math.min([1.08,big?1.62:1.36,1.27][i],innerWidth*.85/Math.max(1,text.width)))
  const height=boxes[0].box.height*scales[0]
- const center=innerHeight*.46
+ const center=innerHeight*.42
+ const rowY=center+height/2+(big?Math.min(56,innerHeight*.106):Math.min(38,innerHeight*.083))
+ const landing=big?3180:2920
  lines.forEach((el,i)=>{
   const {text,box}=boxes[i]
   const x=innerWidth/2-text.left-text.width/2
-  const y=center+(i?height/2+Math.min(36,innerHeight*.065):0)-box.top-box.height/2
+  const y=[center,rowY,rowY+Math.min(42,innerHeight*.09)][i]-box.top-box.height/2
   el.style.transformOrigin=(text.left+text.width/2-box.left)+'px 50%'
   const pose=(dy,scale)=>'translate3d('+x+'px,'+(y+dy)+'px,0) scale('+scale+')'
   const still=pose(0,scales[i])
+  const delay=[60,520,big?1110:930][i],duration=landing-delay
   play(el,[
    {offset:0,opacity:0,transform:pose(i?14:19,scales[i]*(i?1:1.045)),easing:rise},
-   {offset:i?.48:.36,opacity:1,transform:still},
-   {offset:i?.61:.69,opacity:1,transform:still,easing:motion},
+   {offset:[670,440,470][i]/duration,opacity:1,transform:still},
+   {offset:1-720/duration,opacity:1,transform:still,easing:motion},
    {offset:1,opacity:1,transform:'translate3d(0,0,0) scale(1)'}
-  ],i?1700:2220,i?580:60)
+  ],duration,delay)
  })
- play(veil,[{opacity:0},{opacity:1,offset:.23},{opacity:1,offset:.68},{opacity:0}],2240)
+ if(big){
+  for(const label of score.querySelectorAll('span:not(.runMeters)')){
+   play(label,[{opacity:0},{opacity:1}],285,985)
+  }
+  const digits=score.querySelector('.runMeters')
+  const punch=Math.min(innerHeight<450?1.6:epic?2.05:1.72,innerWidth*.76/(digits.offsetWidth*scales[1]))
+  play(digits,[
+   {opacity:0,transform:'scale(.48) rotate(-6deg)',easing:rise},
+   {offset:.32,opacity:1,transform:'scale('+punch+') rotate(-3deg)',textShadow:'0 0 21px currentColor',easing:motion},
+   {offset:.72,opacity:1,transform:'scale(.96) rotate(0deg)',easing:rise},
+   {opacity:1,transform:'scale(1)',textShadow:'0 0 0 transparent'}
+  ],640,525)
+ }
+ play(veil,[{opacity:0},{opacity:1,offset:.23},{opacity:1,offset:.73},{opacity:0}],landing)
  let last
  controls.forEach((el,i)=>{
   const skew=el===go||el===langBtn?' skew(-9deg)':''
-  last=play(el,[{opacity:0,transform:'translateY(14px)'+skew},{opacity:1,transform:'translateY(0)'+skew}],390,1990+i*85,rise)
+  last=play(el,[{opacity:0,transform:'translateY(14px)'+skew},{opacity:1,transform:'translateY(0)'+skew}],390,landing-220+i*85,rise)
  })
  function done(){
   if(finishReveal!==done)return
@@ -3248,7 +3339,7 @@ function panel(m,reason='washed'){
  ambience?.fade(0)
  sfx?.zip(0)
  playingThunder?.stop()
- mode=m;if(m==='lost'){lostReason=reason;sinkStart=time.value}
+ mode=m;if(m==='lost'){lostReason=reason;sinkStart=time.value;recordRun()}
  keys={};resetTouch();menu.hidden=hud.hidden=false
  if(typeof touchHud!=='undefined')touchHud.hidden=true
  if(typeof langBtn!=='undefined')langBtn.hidden=false

@@ -114,6 +114,19 @@ body:has(#menu:not([hidden])) #hud{visibility:hidden}
 .resultVeil{position:fixed;inset:0;background:radial-gradient(ellipse at center,#020b1759,#01060ee0);pointer-events:none}
 .revealing #titleText,.revealing #score{position:relative;z-index:2;will-change:transform,opacity}
 .revealing #score{text-shadow:0 2px 8px #020914}
+
+#score .runMeters{display:inline-block;font:italic 800 17px/1.25 Arial,sans-serif;color:#aff7ff;margin-inline:4px;font-variant-numeric:tabular-nums}
+#score.highlight .runMeters{font-size:23px;color:#83fbff}
+#score.epic .runMeters{color:#ffcf83}
+#runScale{margin:2px 0 0;color:#c5d6e5;font:13px/1.5 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:.5px;text-shadow:0 2px 8px #020914}
+.revealing #runScale{position:relative;z-index:2;will-change:transform,opacity}
+@media(max-height:540px){#runScale{font-size:12px}#score.highlight .runMeters{font-size:19px}#menu #rankList{max-height:34px}}
+@media(max-height:420px) and (min-width:761px){
+ #menu #boardBox{gap:3px;padding-block:5px}
+ #menu h1{margin-block:2px}
+ #menu #globalStats{padding-block:3px}
+ #menu #rankList{max-height:24px}
+}
 </style>
 <canvas id="world"></canvas><canvas id="fx"></canvas>
 <div id="rotateHint" hidden><div class="rot-card"><div class="rot-icon"></div><span id="rotateText">请横屏游玩</span></div></div>
@@ -124,6 +137,7 @@ body:has(#menu:not([hidden])) #hud{visibility:hidden}
   <section>
     <h1 id="titleText">末日海啸</h1>
     <p id="score" hidden></p>
+    <p id="runScale" hidden></p>
     <button id="go">开始逃生</button>
     <div id="globalStats" hidden>
       <h2><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><ellipse cx="10" cy="10" rx="4" ry="8.5"/><path d="M2 10h16M3 5.5h14M3 14.5h14"/></svg><span></span></h2>
@@ -171,6 +185,6 @@ body:has(#menu:not([hidden])) #hud{visibility:hidden}
     <button id="adNext" type="button" aria-label="下一条广告"></button>
   </div>
   <a id="pitchBox" target="_blank" rel="noopener noreferrer"><span class="pitch-title"></span><span class="pitch-go"></span></a></aside>
-  <span id="verTag">v1.41</span>
+  <span id="verTag">v1.42</span>
 </main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>
