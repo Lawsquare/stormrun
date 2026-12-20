@@ -1,4 +1,4 @@
-const APP_VERSION='v1.21'
+const APP_VERSION='v1.22'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2219,6 +2219,99 @@ function makeCrawler(){
 }
 let tentacleGap=Infinity
 const crawler=makeCrawler()
+// Rare biological sea tentacles emerging from the waves: smooth 10m downward tug with generous cooldown & forgiving hitbox
+const seaTentacles=(()=>{
+ const segGeo=new T.CylinderGeometry(.72,1,1,10),nodeGeo=new T.SphereGeometry(1,8,6)
+ const segMat=new T.MeshStandardMaterial({color:0x131924,roughness:.35,metalness:.18})
+ const nodeMat=new T.MeshBasicMaterial({color:0x8a1d2a})
+ const segs=new T.InstancedMesh(segGeo,segMat,120),nodes=new T.InstancedMesh(nodeGeo,nodeMat,96)
+ segs.frustumCulled=nodes.frustumCulled=false;segs.count=nodes.count=0
+ S.add(segs,nodes)
+ const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V()
+ let nextRoll=6,pullCd=0,pull=null
+ function reset(){list.length=0;nextRoll=6;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
+ function cancelPull(){pull=null}
+ function spawnOne(){
+  if(list.length>=3)return
+  const z=p.z-55-Math.random()*155
+  const cx=corridorCenter(z)
+  const x=cx+(Math.random()-.5)*240
+  const wy=waterHeight({x,z})
+  if(wy<=deckY+2.5)return
+  for(const o of list)if(Math.hypot(o.x-x,o.z-z)<55)return
+  list.push({x,z,birth:age,rise:1.4,hold:7+Math.random()*4,sink:1.6,h:36+Math.random()*20,phase:Math.random()*6.28,used:false,tip:V(x,wy,z)})
+ }
+ function tick(dt){
+  if(age>=nextRoll){
+   nextRoll=age+1.8
+   if(Math.random()<.22)spawnOne()
+  }
+  for(let i=list.length-1;i>=0;i--){
+   const o=list[i],t=age-o.birth,life=o.rise+o.hold+o.sink
+   if(t>=life||o.z>p.z+120||o.z<p.z-320){list.splice(i,1);continue}
+   const wy=waterHeight(o)
+   const ext=t<o.rise?t/o.rise:(t<o.rise+o.hold?1:1-(t-o.rise-o.hold)/o.sink)
+   const e=ext*ext*(3-2*ext)
+   o.wy=wy;o.ext=e
+   o.tip.set(o.x+Math.sin(age*2.1+o.phase)*6.5*e,wy+o.h*e,o.z+Math.cos(age*1.7+o.phase)*5.5*e)
+   // Forgiving proximity check: only tugs if player flies fairly close without an active grapple pull and off cooldown
+   if(!o.used&&!pull&&!hook?.hit&&age>=pullCd&&e>.55){
+    const hd=Math.hypot(p.x-o.tip.x,p.z-o.tip.z)
+    if(hd<13&&p.y>=wy-2&&p.y<=o.tip.y+4){
+     o.used=true
+     // Retreat underwater smoothly right after tugging
+     o.birth=Math.min(o.birth,age-o.rise-o.hold+.2)
+     pull={start:age,dur:.55,rem:10}
+     pullCd=age+7.5
+     sfx?.grab(false)
+    }
+   }
+  }
+  if(pull){
+   if(hook?.hit||mode!=='play'){pull=null;return}
+   const u=T.MathUtils.clamp((age-pull.start)/pull.dur,0,1)
+   const stepDown=Math.min(pull.rem,(10/pull.dur)*dt*(1.15-.3*u))
+   p.y=Math.max(deckY+1.8,p.y-stepDown)
+   if(vel.y>0)vel.y*=Math.exp(-6*dt)
+   pull.rem-=stepDown
+   if(u>=1||pull.rem<=.05)pull=null
+  }
+ }
+ function render(){
+  let si=0,ni=0
+  for(const o of list){
+   if(!o.ext||o.ext<=.02)continue
+   const wy=o.wy??waterHeight(o),H=o.h*o.ext,N=16
+   prev.set(o.x,wy-6,o.z)
+   for(let j=1;j<=N;j++){
+    const f=j/N,sw=f*f*o.ext
+    cur.set(
+     o.x+Math.sin(age*2.1+o.phase+f*2.2)*6.5*sw,
+     wy-6+(H+6)*f,
+     o.z+Math.cos(age*1.7+o.phase+f*2.0)*5.5*sw
+    )
+    dir.subVectors(cur,prev)
+    const len=dir.length()
+    if(len>.01&&si<120){
+     mid.addVectors(prev,cur).multiplyScalar(.5)
+     q.setFromUnitVectors(up,dir.divideScalar(len))
+     const rad=Math.max(.55,3.2*(1-f*.78))
+     mat.compose(mid,q,sc.set(rad,len*1.12,rad))
+     segs.setMatrixAt(si++,mat)
+     if(j%2===0&&ni<96){
+      mat.compose(cur,q,sc.set(rad*.78,rad*.55,rad*.78))
+      nodes.setMatrixAt(ni++,mat)
+     }
+    }
+    prev.copy(cur)
+   }
+  }
+  segs.count=si;nodes.count=ni
+  segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true
+ }
+ const pullAlpha=()=>pull?Math.sin(T.MathUtils.clamp((age-pull.start)/pull.dur,0,1)*Math.PI):0
+ return {reset,tick,render,cancelPull,pullAlpha}
+})()
 function reset(){
  signOffset=(signOffset+1)%signFaces.length
  strikeFrames=0;strikeLight.value=0
@@ -2233,6 +2326,7 @@ function reset(){
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
+ seaTentacles.reset()
 }
 function erased(b){return b.h<=0||dead.has(b.id)||b.b.min.z>front+195}
 ground.visible=false
@@ -2554,6 +2648,7 @@ reset()
 function fire(){
  if(mode!=='play'||crawler.captive)return
  if(hook?.hit)releaseGrip()
+ seaTentacles.cancelPull()
  fired=performance.now()/1000
  hook={pos:p.clone(),dir:C.getWorldDirection(V()),hit:false}
  sfx?.fire()
@@ -2624,6 +2719,7 @@ function step(dt){
  if(crawler.captive){crawler.animateCapture(dt);return}
  age+=dt;storm(dt)
  crawler.tick(dt)
+ seaTentacles.tick(dt)
  if(mode!=='play'||crawler.captive)return
  if(hook&&!hook.hit)shoot(dt)
  if(hook){
@@ -2888,6 +2984,7 @@ function jump(){
  const isAir=jumpsLeft===1
  jumpsLeft--
  if(hook?.hit)releaseGrip()
+ seaTentacles.cancelPull()
  hover=0
  vel.y=coasting?Math.max(jumpSpeed,vel.y):jumpSpeed
  sfx?.jump(isAir)
@@ -3059,6 +3156,12 @@ function draw(t){
   g.fillStyle='rgba(0,0,0,.45)';g.fillRect(bx,by,bw,bh)
   const r=Math.round(220+35*(1-rem)),gr=Math.round(245*rem*rem),bl=Math.round(255*rem*rem*rem)
   g.fillStyle=`rgb(${r},${gr},${bl})`;g.fillRect(bx,by,bw*rem,bh)
+ }
+ const sp=seaTentacles.pullAlpha()
+ if(sp>0){
+  const tv=g.createLinearGradient(0,H*.55,0,H)
+  tv.addColorStop(0,'rgba(140,14,28,0)');tv.addColorStop(1,`rgba(155,16,32,${(sp*.42).toFixed(3)})`)
+  g.fillStyle=tv;g.fillRect(0,H*.55,W,H*.45)
  }
  if(age<stumbleUntil){
   const rem=T.MathUtils.clamp((stumbleUntil-age)/2.5,0,1),burst=Math.exp(-5*(age-hitAt))
@@ -3523,6 +3626,7 @@ function frame(now){
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
  if(mode==='intro'){C.position.set(26,186,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
  crawler.render()
+ seaTentacles.render()
  // Only sink the camera after a washout. Keep the recorded player position intact.
  if(mode==='lost'&&lostReason==='washed'){
   const sink=1-Math.exp(-2.4*(time.value-sinkStart))
