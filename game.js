@@ -1,4 +1,4 @@
-const APP_VERSION='v1.19'
+const APP_VERSION='v1.20'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2545,7 +2545,8 @@ function storm(dt){
 }
 function checkFlood(){
  // Use simulation time so pausing never consumes the escape window.
- if(hook||p.y>waterHeight(p)+.7){wetSince=null;return}
+ // Only an anchored grapple pull (hook.hit) pauses/clears drowning; firing into midair still counts!
+ if(hook?.hit||p.y>waterHeight(p)+.7){wetSince=null;return}
  if(wetSince===null)wetSince=age
  if(age>wetSince+1.3)panel('lost')
 }
@@ -2553,7 +2554,6 @@ reset()
 function fire(){
  if(mode!=='play'||crawler.captive)return
  if(hook?.hit)releaseGrip()
- wetSince=null
  fired=performance.now()/1000
  hook={pos:p.clone(),dir:C.getWorldDirection(V()),hit:false}
  sfx?.fire()
