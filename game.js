@@ -1,4 +1,4 @@
-const APP_VERSION='v1.11'
+const APP_VERSION='v1.12'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2758,7 +2758,7 @@ const I18N={
 }
 const urlLang=new URLSearchParams(location.search).get('lang')
 let lang=urlLang==='en'||urlLang==='zh'?urlLang:(localStorage.getItem('stormrun_lang')||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'))
-let lostReason='washed'
+let lostReason='washed',sinkStart=0
 const cards=Array.from(document.querySelectorAll('.work-card'))
 let slide=Math.floor(Math.random()*cards.length)-1,rotation
 const picks=cards.map((card,i)=>{
@@ -2831,7 +2831,7 @@ function panel(m,reason='washed'){
  ambience?.fade(0)
  sfx?.zip(0)
  playingThunder?.stop()
- mode=m;if(m==='lost')lostReason=reason
+ mode=m;if(m==='lost'){lostReason=reason;sinkStart=time.value}
  keys={};resetTouch();menu.hidden=hud.hidden=false
  if(typeof touchHud!=='undefined')touchHud.hidden=true
  if(typeof langBtn!=='undefined')langBtn.hidden=false
@@ -3014,7 +3014,7 @@ function draw(t){
  v.addColorStop(0,'transparent');v.addColorStop(1,'#010407b5');g.fillStyle=v;g.fillRect(0,0,W,H)
  const gust=.25+.08*Math.sin(t*.73)+.03*Math.sin(t*2.1)
  const flash=strikeLight.value
- for(let layer=0;layer<rainLayers.length;layer++){
+ for(let layer=0;stretch.uniforms.immersion.value<.5&&layer<rainLayers.length;layer++){
  const L=rainLayers[layer],{count,lw,vy,pad,a,rx,len}=L
  const span=H+pad
  g.strokeStyle=`rgba(205,228,248,${Math.min(.62,L.alpha+(.12+layer*.02)*flash)})`;g.lineWidth=lw;g.beginPath()
@@ -3435,11 +3435,11 @@ const rigTarget=new T.WebGLRenderTarget(W,H,{samples:R.capabilities.isWebGL2?2:0
 const originPx=new T.Vector2()
 const stretch=new T.ShaderMaterial({
  uniforms:{src:{value:target.texture},power:{value:0},
- weaponMap:{value:rigTarget.texture},armed:{value:0},clock:time,strikeLight,px:{value:new T.Vector2()}},
+ immersion:{value:0},weaponMap:{value:rigTarget.texture},armed:{value:0},clock:time,strikeLight,px:{value:new T.Vector2()}},
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
  fragmentShader:`varying vec2 v;
  uniform sampler2D src,weaponMap;
- uniform float power,armed,clock,strikeLight;
+ uniform float power,armed,clock,strikeLight,immersion;
  uniform vec2 px;
  vec3 cityAt(vec2 a){
  return texture2D(src,a).rgb;
@@ -3447,6 +3447,8 @@ const stretch=new T.ShaderMaterial({
  void main(){
  vec2 d=v-.5;float f=power*dot(d,d);
  vec2 uv=v-d*f*.32;
+ float submerged=smoothstep(0.,.45,immersion);
+ uv+=submerged*.003*vec2(sin(v.y*35.+clock*2.+v.x*7.),cos(v.x*23.-clock*1.6));
  vec3 c=cityAt(uv);
  if(power>.02){
  for(int i=1;i<8;i++)c+=cityAt(uv-d*f*float(i)*.025);
@@ -3469,6 +3471,14 @@ const stretch=new T.ShaderMaterial({
  c=max(vec3(0.),c-.006);
  c=.0035+c*(.69+1.6*c)/(.93+.78*c+1.04*c*c);
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))+fract(clock*17.)));
+ if(immersion>0.){
+   float depth=smoothstep(0.,9.,immersion);
+   float light=dot(c,vec3(.22,.68,.10));
+   float shafts=.5+.5*sin(18.*v.x+4.*v.y+clock*.46+sin(v.x*31.-clock*.7));
+   vec3 haze=vec3(.002,.024,.112)+vec3(.002,.061,.135)*v.y*v.y*(.6+.4*shafts);
+   vec3 sea=haze*(1.-.48*depth)+vec3(.022,.33,.85)*light*(1.-.52*depth);
+   c=mix(c,sea,submerged);
+ }
  c+=(noise-.5)*.043*sqrt(c);
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
@@ -3484,6 +3494,13 @@ function frame(now){
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
  if(mode==='intro'){C.position.set(26,163,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
  crawler.render()
+ // Only sink the camera after a washout. Keep the recorded player position intact.
+ if(mode==='lost'&&lostReason==='washed'){
+  const sink=1-Math.exp(-2.4*(time.value-sinkStart))
+  C.position.y-=9*sink
+  C.rotateX(.18*sink)
+ }
+ stretch.uniforms.immersion.value=mode==='intro'?0:Math.max(0,waterHeight(C.position)-C.position.y)
  C.updateMatrixWorld()
  if(mode==='play')weapon(time.value)
  sfx?.zip(mode==='play'&&!crawler.captive?(hook?.hit?(boosting()?1.25:1):hook?.38:0):0)
