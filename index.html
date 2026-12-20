@@ -109,6 +109,11 @@ body:has(#menu:not([hidden])) #hud{visibility:hidden}
  #menu #boardBox{margin-top:6px}
  #menu #go{padding:7px 18px;margin:6px 0}
 }
+
+#menu.revealing{overflow:hidden;isolation:isolate}
+.resultVeil{position:fixed;inset:0;background:radial-gradient(ellipse at center,#020b1759,#01060ee0);pointer-events:none}
+.revealing #titleText,.revealing #score{position:relative;z-index:2;will-change:transform,opacity}
+.revealing #score{text-shadow:0 2px 8px #020914}
 </style>
 <canvas id="world"></canvas><canvas id="fx"></canvas>
 <div id="rotateHint" hidden><div class="rot-card"><div class="rot-icon"></div><span id="rotateText">请横屏游玩</span></div></div>
@@ -166,6 +171,6 @@ body:has(#menu:not([hidden])) #hud{visibility:hidden}
     <button id="adNext" type="button" aria-label="下一条广告"></button>
   </div>
   <a id="pitchBox" target="_blank" rel="noopener noreferrer"><span class="pitch-title"></span><span class="pitch-go"></span></a></aside>
-  <span id="verTag">v1.40</span>
+  <span id="verTag">v1.41</span>
 </main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>

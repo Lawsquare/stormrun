@@ -1,4 +1,4 @@
-const APP_VERSION='v1.40'
+const APP_VERSION='v1.41'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3173,7 +3173,77 @@ if(typeof langBtn!=='undefined'){
  }
 }
 applyLang()
+// The two result lines are the actual menu nodes. Preserve their layout slots
+// while the leaderboard and campaign cards load underneath the transition.
+let finishReveal=null
+function revealResult(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!titleText.animate)return
+ const animations=[],veil=document.createElement('div')
+ veil.className='resultVeil';veil.setAttribute('aria-hidden','true')
+ menu.prepend(veil)
+ menu.scrollTop=0
+ menu.classList.add('revealing')
+ const controls=[go,globalStats,boardBox,moreWorks,langBtn]
+ const motion='cubic-bezier(.32,0,.13,1)',rise='cubic-bezier(.18,.72,.2,1)'
+ const play=(el,frames,duration,delay=0,easing='linear')=>{
+  const anim=el.animate(frames,{duration,delay,easing,fill:'both'})
+  animations.push(anim)
+  return anim
+ }
+ for(const el of controls)el.inert=true
+ const lines=[titleText,score]
+ const boxes=lines.map(el=>{
+  const range=document.createRange()
+  range.selectNodeContents(el)
+  return {text:range.getBoundingClientRect(),box:el.getBoundingClientRect()}
+ })
+ const scales=boxes.map(({text},i)=>Math.min(i?1.38:1.12,innerWidth*.85/Math.max(1,text.width)))
+ const height=boxes[0].box.height*scales[0]
+ const center=innerHeight*.46
+ lines.forEach((el,i)=>{
+  const {text,box}=boxes[i]
+  const x=innerWidth/2-text.left-text.width/2
+  const y=center+(i?height/2+Math.min(36,innerHeight*.065):0)-box.top-box.height/2
+  el.style.transformOrigin=(text.left+text.width/2-box.left)+'px 50%'
+  const pose=(dy,scale)=>'translate3d('+x+'px,'+(y+dy)+'px,0) scale('+scale+')'
+  const still=pose(0,scales[i])
+  play(el,[
+   {offset:0,opacity:0,transform:pose(i?14:19,scales[i]*(i?1:1.045)),easing:rise},
+   {offset:i?.48:.36,opacity:1,transform:still},
+   {offset:i?.61:.69,opacity:1,transform:still,easing:motion},
+   {offset:1,opacity:1,transform:'translate3d(0,0,0) scale(1)'}
+  ],i?1700:2220,i?580:60)
+ })
+ play(veil,[{opacity:0},{opacity:1,offset:.23},{opacity:1,offset:.68},{opacity:0}],2240)
+ let last
+ controls.forEach((el,i)=>{
+  const skew=el===go||el===langBtn?' skew(-9deg)':''
+  last=play(el,[{opacity:0,transform:'translateY(14px)'+skew},{opacity:1,transform:'translateY(0)'+skew}],390,1990+i*85,rise)
+ })
+ function done(){
+  if(finishReveal!==done)return
+  finishReveal=null
+  for(const a of animations)a.cancel()
+  for(const el of lines)el.style.transformOrigin=''
+  for(const el of controls)el.inert=false
+  veil.remove();menu.classList.remove('revealing')
+  window.removeEventListener('resize',done)
+  window.removeEventListener('keydown',skip)
+  menu.removeEventListener('click',done,true)
+  if(mode==='lost'&&!menu.hidden)showSlide(slide)
+ }
+ function skip(e){
+  if(['Space','Enter','Escape'].includes(e.code)&&!e.repeat){e.preventDefault();done()}
+ }
+ finishReveal=done
+ clearTimeout(rotation)
+ window.addEventListener('resize',done)
+ window.addEventListener('keydown',skip)
+ menu.addEventListener('click',done,true)
+ last.onfinish=done
+}
 function panel(m,reason='washed'){
+ finishReveal?.()
  sfx?.muteWater(m==='pause')
  ambience?.fade(0)
  sfx?.zip(0)
@@ -3191,8 +3261,10 @@ function panel(m,reason='washed'){
  score.hidden=false
  applyLang()
  if(typeof onBoardPanel==='function')onBoardPanel(m)
+ if(m==='lost')revealResult()
 }
 go.onclick=()=>{
+ finishReveal?.()
  enableThunder()
  ambience?.fade(1)
  if(mode!=='pause')reset()
@@ -3964,7 +4036,7 @@ if(location.protocol==='https:'||location.hostname==='localhost'){
  setInterval(()=>{
   const card=cards[slide],id=card?.dataset.campaign
   const rect=card?.getBoundingClientRect()
-  if(!id||document.hidden||menu.hidden||!rect.height||rect.top < -rect.height/2||rect.bottom>innerHeight+rect.height/2){current='';return}
+  if(!id||finishReveal||document.hidden||menu.hidden||!rect.height||rect.top < -rect.height/2||rect.bottom>innerHeight+rect.height/2){current='';return}
   if(current!==id){current=id;since=performance.now()}
   else if(performance.now()-since>=1000){logCampaign(id,'views');since=Infinity}
  },300)
