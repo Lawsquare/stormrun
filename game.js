@@ -1,4 +1,4 @@
-const APP_VERSION='v1.35'
+const APP_VERSION='v1.36'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -127,6 +127,12 @@ function building(i,j){
  let cbd=1-T.MathUtils.smoothstep(u,.11,.27)
  const empty=()=>({i,j,x:i*55,z:j*55,w:0,h:0,d:0,type:'empty',cbd,id:i+','+j,b:new T.Box3()})
  const nearSpawn=Math.abs(i)<=2&&j>=-3&&j<=3
+ // Greatly thin out buildings outside the player's forward corridor (especially in the deep ocean!)
+ if(!nearSpawn&&typeof course!=='undefined'){
+  const bx=i*55,bz=j*55,off=Math.abs(bx-corridorCenter(bz))
+  if(off>340){if(hash(i,j,613)<.94)return empty()}
+  else if(off>210){if(hash(i,j,613)<.78)return empty()}
+ }
  // Cyclic Ruin Gap Zones after ~1210m (275m sparse stretches every 1100m testing long-range grapple aim!)
  const ruinZone=dist>=22&&(dist%20)>=12&&(dist%20)<=16
  if(ruinZone&&hash(i,j,511)<.58)return empty()
@@ -1359,6 +1365,7 @@ const makeCourse=()=>({
  d:Math.random()*6.283,e:Math.random()*6.283,f:Math.random()*6.283,g:Math.random()*6.283
 })
 let course=makeCourse()
+ horizonCache.clear();horizonCell=''
 const remnants=new Map(),exposed=new Map()
 let front=initialRear,flight=0,wetLeft=null,wetPause=0,wetPauseUsed=false
 let surgeEnd=0,nextSurgeDist=1000,surgeCount=0,stumbleUntil=0,hitAt=-10
@@ -2511,6 +2518,7 @@ function reset(){
  remnants.clear();exposed.clear();drops.length=0;grappleSigns.clear()
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
+ horizonCache.clear();horizonCell=''
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
  flight=0;front=initialRear;bits.count=0;wetLeft=null;wetPause=0;wetPauseUsed=false;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
  if(typeof resetBoardRun==='function')resetBoardRun()
