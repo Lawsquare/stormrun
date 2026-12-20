@@ -1,4 +1,4 @@
-const APP_VERSION='v1.14'
+const APP_VERSION='v1.15'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -248,7 +248,7 @@ function lamp(scene,color,power,x,y,z){
  let l=new T.DirectionalLight(color,power);l.position.set(x,y,z);scene.add(l)
 }
 lamp(rigScene,0xb7dcff,3,1,4,2);lamp(rigScene,0x45dbff,5,-3,2,-4);lamp(rigScene,0xff3545,4,3,1,-3)
-const steel=0x52637a,black=0x111826,edge=0x8798aa,amber=0xf57819,ice=0x79faff
+const steel=0x52637a,black=0x111826,edge=0x8798aa,amber=0xffbf08,ice=0x79faff
 // A shared brushed finish breaks up the hard specular band on the launcher.
 const finishMap=(()=>{
  const c=document.createElement('canvas'),ctx=c.getContext('2d')
@@ -267,8 +267,29 @@ const finishMap=(()=>{
  let map=new T.CanvasTexture(c);map.anisotropy=4
  return map
 })()
+// Baked diagonal safety bands over the same scratched enamel as the casing.
+const hazardMap=(()=>{
+ const c=document.createElement('canvas'),ctx=c.getContext('2d')
+ c.width=c.height=512
+ ctx.drawImage(finishMap.image,0,0)
+ ctx.fillStyle='#101215'
+ for(let i=-512;i<1024;i+=256){
+  ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i+112,0)
+  ctx.lineTo(i+624,512);ctx.lineTo(i+512,512);ctx.fill()
+ }
+ const map=new T.CanvasTexture(c);map.anisotropy=8
+ return map
+})()
+function enamel(mesh,striped=false){
+ const mat=mesh.material
+ mat.metalness=.14;mat.roughness=.61
+ mat.emissive.setHex(0xffae00);mat.emissiveIntensity=.38
+ mat.emissiveMap=mat.map=striped?hazardMap:finishMap
+ return mesh
+}
 function part(geo,c,x,y,z,parent=gun){
  let m=new T.Mesh(geo,c===ice?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,map:finishMap,metalness:.46,roughness:.5,roughnessMap:finishMap,bumpMap:finishMap,bumpScale:.00048}))
+ if(c===amber)enamel(m)
  m.position.set(x,y,z);parent.add(m);return m
 }
 function plate(c,x,y,z,w,h,d,a=0,parent){
@@ -292,12 +313,12 @@ pad(black,-.103,-.088,-.149,.036,.034,.086).rotation.x=.35
 plate(black,0,-.115,.04,.107,.18,.092).rotation.x=.25
 tube(black,-.153,.077,.64)
 for(let i=0;i<8;i++)tube(i%3?steel:ice,-.24-i*.023,.083,.013)
-for(let [z,r,l,c] of [[-.46,.09,.106,black],[-.49,.094,.018,amber],[-.52,.079,.032,steel],[-.54,.075,.009,ice],[0,.113,.34,steel],[.17,.104,.04,black],[.195,.082,.014,edge],[.21,.074,.02,black]])tube(c,z,r,l)
+for(let [z,r,l,c] of [[-.46,.09,.106,amber],[-.49,.094,.018,black],[-.52,.079,.032,steel],[-.54,.075,.009,ice],[0,.113,.34,amber],[.17,.104,.04,black],[.195,.082,.014,edge],[.21,.074,.02,black]])tube(c,z,r,l)
 for(let s of [-1,1]){
  plate(black,.095*s,0,0,.038,.113,.34)
- plate(amber,.114*s,.003,-.014,.012,.08,.24)
+ enamel(plate(amber,.114*s,0,-.006,.012,.095,.228),true)
  plate(edge,.069*s,.063,-.262,.024,.026,.46)
- for(let i=0;i<6;i++)plate(black,.122*s,.006,-.11+i*.03,.008,.046,.014).rotation.x=.38
+ plate(amber,.069*s,.079,-.27,.03,.012,.36)
  for(let z of [-.14,.125])pad(edge,.118*s,0,z,.009,.012,.012)
 }
 for(let z of [-.126,.102,.148]){
@@ -309,8 +330,8 @@ for(let z of [-.119,.096]){
  let cap=tube(edge,z,.005,.006,-.122,.027)
  cap.rotation.set(0,Math.PI/2,0)
 }
-plate(black,0,.104,0,.087,.032,.33)
-for(let i=0;i<10;i++)plate(steel,0,.127,-.14+i*.026,.094,.013,.015)
+plate(amber,0,.104,0,.087,.032,.33)
+for(let i=0;i<10;i++)plate(black,0,.127,-.14+i*.026,.094,.013,.015)
 for(let s of [-1,1])plate(black,.045*s,.146,.091,.02,.061,.05,s*-.19)
 for(let s of [-1,1])plate(ice,.05*s,.168,.117,.012,.009,.005)
 plate(ice,0,.107,-.43,.012,.027,.014)
@@ -324,7 +345,7 @@ tube(ice,.26,.016,.006)
 const claws=[]
 for(let i=0;i<3;i++){
  let jaw=new T.Group();gun.add(jaw);jaw.rotation.z=i*2*Math.PI/3+.45;claws.push(jaw)
- plate(steel,0,.097,-.495,.042,.034,.19,0,jaw)
+ plate(amber,0,.097,-.495,.042,.034,.19,0,jaw)
  plate(amber,0,.097,-.613,.036,.027,.081,0,jaw).rotation.x=-.58
  plate(black,0,.116,-.515,.019,.006,.09,0,jaw)
  plate(edge,0,.128,-.59,.028,.014,.075,0,jaw).rotation.x=.53
@@ -3421,15 +3442,17 @@ const stretch=new T.ShaderMaterial({
  vec3 around=cityAt(v-o)+cityAt(v+o)+cityAt(v+vec2(o.x,-o.y))+cityAt(v+vec2(-o.x,o.y));
  c=mix(c,around*.25,.26);
  }
+ float gunMask=0.;
  if(armed>.5){
  vec4 gun=texture2D(weaponMap,v);
+ gunMask=gun.a;
  c=c*(1.-gun.a)+gun.rgb;
  }
  // Cool shadows, subdued cyan and a warmer shoulder on lit windows.
  c+=vec3(.72,.86,1.)*strikeLight*(.055+min(c,vec3(.32))*4.8);
  float y=dot(c,vec3(.25,.63,.12));
  float warm=smoothstep(.04,.35,c.r-c.b);
- c=mix(vec3(y),c,.29+.32*warm);
+ c=mix(vec3(y),c,.29+.32*warm+.38*warm*gunMask);
  c*=mix(vec3(.91,.988,1.04),vec3(1.09,1.04,.97),smoothstep(.145,.8,y));
  c=max(vec3(0.),c-.006);
  c=.0035+c*(.69+1.6*c)/(.93+.78*c+1.04*c*c);
