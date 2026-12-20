@@ -1,4 +1,4 @@
-const APP_VERSION='v1.25'
+const APP_VERSION='v1.26'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2219,121 +2219,147 @@ function makeCrawler(){
 }
 let tentacleGap=Infinity
 const crawler=makeCrawler()
-// Giant writhing earthworm-like abyssal swarms rooted to the seabed in deep floodwaters (>=18m deep): violently snaps players down into the sea!
+// Persistent biological abyssal tentacles living in the deep waves (>=18m deep): physically whip out, snatch even mid-flight players, and drag them down into the sea!
 const seaTentacles=(()=>{
- const segGeo=new T.CylinderGeometry(.82,1,1,10),ringGeo=new T.TorusGeometry(.96,.26,6,12)
- const segMat=new T.MeshStandardMaterial({color:0x141821,roughness:.32,metalness:.14,side:T.DoubleSide})
- const ringMat=new T.MeshStandardMaterial({color:0x521622,roughness:.42,metalness:.08,side:T.DoubleSide})
- const segs=new T.InstancedMesh(segGeo,segMat,860),nodes=new T.InstancedMesh(ringGeo,ringMat,560)
+ const segGeo=new T.CylinderGeometry(.80,1,1,10),ringGeo=new T.TorusGeometry(.98,.26,6,12)
+ // Wet bioluminescent abyssal flesh material (clearly visible in storm & underwater, never pitch black)
+ const segMat=new T.MeshStandardMaterial({color:0x4a2f4d,emissive:0x1e0e22,emissiveIntensity:.75,roughness:.18,metalness:.08,side:T.DoubleSide})
+ const ringMat=new T.MeshStandardMaterial({color:0xe05876,emissive:0x8a1b38,emissiveIntensity:.95,roughness:.26,metalness:.05,side:T.DoubleSide})
+ const MAX_W=24,N=14
+ const segs=new T.InstancedMesh(segGeo,segMat,MAX_W*N),nodes=new T.InstancedMesh(ringGeo,ringMat,MAX_W*8)
  segs.frustumCulled=nodes.frustumCulled=false;segs.count=nodes.count=0
  S.add(segs,nodes)
- const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),rq=new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI*.5),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V()
- let nextRoll=.8,pullCd=0,pull=null
- function reset(){list.length=0;nextRoll=.8;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
- function cancelPull(){pull=null}
- function spawnSwarm(){
-  if(list.length>=5)return
-  // Strictly deep ocean waves only (waterDepth >= 18m) — never in shallow water!
-  for(let tries=0;tries<12;tries++){
-   const z=p.z+90-Math.random()*310
+ const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),rq=new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI*.5),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V(),tmpTip=V()
+ let pullCd=0,grab=null
+ function placeWorm(w,zMin,zMax){
+  for(let tries=0;tries<16;tries++){
+   const z=zMin+Math.random()*(zMax-zMin)
    const cx=corridorCenter(z)
    const side=Math.random()<.5?-1:1
-   const x=cx+side*(85+Math.random()*195)
+   const x=cx+side*(78+Math.random()*220)
    const wy=waterHeight({x,z})
    if(wy<deckY+18)continue
-   let tooClose=false
-   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<82){tooClose=true;break}
-   if(tooClose)continue
-   const count=7+Math.floor(Math.random()*3),worms=[]
-   let maxBreach=0
-   for(let k=0;k<count;k++){
-    const ang=k/count*6.283+Math.random()*.5,dist=6+Math.random()*28
-    // Mostly submerged in the deep wave body, only breaching -2m to +18m around the deep wave crest
-    const breach=-2+Math.random()*20
-    if(breach>maxBreach)maxBreach=breach
-    worms.push({
-     ox:Math.cos(ang)*dist,oz:Math.sin(ang)*dist,
-     breach,rad:4.4+Math.random()*2.8,
-     arch:(Math.random()-.5)*26,archZ:(Math.random()-.5)*26,
-     phase:Math.random()*6.283,freq:2.2+Math.random()*1.3
-    })
-   }
-   list.push({x,z,birth:age,rise:1.6,hold:10+Math.random()*5,sink:1.8,maxBreach,worms})
-   return
+   let crowded=false
+   for(const o of list)if(o!==w&&Math.hypot(o.x-x,o.z-z)<34){crowded=true;break}
+   if(crowded)continue
+   w.x=x;w.z=z;w.active=true
+   w.rad=3.8+Math.random()*2.4
+   w.breach=-1+Math.random()*16
+   w.arch=(Math.random()-.5)*24;w.archZ=(Math.random()-.5)*24
+   w.phase=Math.random()*6.283;w.freq=2.0+Math.random()*1.2
+   return true
+  }
+  w.active=false;return false
+ }
+ function reset(){
+  list.length=0;pullCd=0;grab=null
+  for(let i=0;i<MAX_W;i++){
+   const w={x:0,z:0,active:false,rad:4.5,breach:8,arch:0,archZ:0,phase:i*.7,freq:2.4,wy:deckY+20}
+   placeWorm(w,p.z-320,p.z+120)
+   list.push(w)
   }
  }
+ function cancelPull(){
+  if(grab&&grab.phase==='drag')grab=null
+ }
  function tick(dt){
-  if(age>=nextRoll){
-   nextRoll=age+.45
-   if(Math.random()<.85)spawnSwarm()
-  }
-  for(let i=list.length-1;i>=0;i--){
-   const o=list[i],t=age-o.birth,life=o.rise+o.hold+o.sink
-   if(t>=life||o.z>p.z+180||o.z<p.z-360){list.splice(i,1);continue}
-   const wy=waterHeight(o)
-   const ext=t<o.rise?t/o.rise:(t<o.rise+o.hold?1:1-(t-o.rise-o.hold)/o.sink)
-   const e=ext*ext*(3-2*ext)
-   o.wy=wy;o.ext=e
-   // Near-instant violent snap-yank into the deep sea when player gets close to a deep-water swarm
-   if(!pull&&!hook?.hit&&age>=pullCd&&e>.45&&wy>=deckY+14){
-    const hd=Math.hypot(p.x-o.x,p.z-o.z)
-    if(hd<38&&p.y<=wy+o.maxBreach+10){
-     pull={start:age,dur:.14,rem:14}
+  // Keep persistent deep-sea tentacles continuously populated across the deep waves around the player
+  for(const w of list){
+   if(!w.active||w.z>p.z+180||w.z<p.z-360){
+    if(!grab||grab.w!==w)placeWorm(w,p.z-340,p.z+70)
+    continue
+   }
+   const wy=waterHeight(w)
+   w.wy=wy
+   if(wy<deckY+14&&(!grab||grab.w!==w)){w.active=false;continue}
+   // Can snatch players EVEN WHILE FLYING / GRAPPLING if they fly low over deep ocean tentacles!
+   if(!grab&&age>=pullCd&&waterHeight(p)>=deckY+14){
+    const hd=Math.hypot(p.x-w.x,p.z-w.z)
+    if(hd<38&&p.y<=wy+42&&p.y>=deckY){
+     grab={w,start:age,lunge:.13,drag:.40,phase:'lunge',rem:16,latched:false}
      pullCd=age+5.5
-     hitAt=age
-     vel.y=Math.min(vel.y,-46)
-     sfx?.grab(true)
+     sfx?.grab(false)
     }
    }
   }
-  if(pull){
-   if(hook?.hit||mode!=='play'){pull=null;return}
-   const u=T.MathUtils.clamp((age-pull.start)/pull.dur,0,1)
-   const stepDown=Math.min(pull.rem,(14/pull.dur)*dt)
-   p.y=Math.max(deckY+1.8,p.y-stepDown)
-   vel.y=Math.min(vel.y,-42)
-   pull.rem-=stepDown
-   if(u>=1||pull.rem<=.05)pull=null
+  if(grab){
+   if(mode!=='play'||crawler.captive){grab=null;return}
+   const t=age-grab.start
+   if(t<grab.lunge){
+    grab.phase='lunge'
+   }else if(t<grab.lunge+grab.drag){
+    if(!grab.latched){
+     grab.latched=true;grab.phase='drag'
+     // Rip player out of grapple flight and snap them downward into the sea!
+     if(hook?.hit)releaseGrip()
+     hitAt=age
+     vel.y=Math.min(vel.y,-44)
+     sfx?.grab(true)
+    }
+    const stepDown=Math.min(grab.rem,(16/grab.drag)*dt)
+    p.y=Math.max(deckY+1.8,p.y-stepDown)
+    vel.y=Math.min(vel.y,-38)
+    grab.rem-=stepDown
+   }else{
+    grab=null
+   }
   }
  }
  function render(){
   let si=0,ni=0
-  for(const o of list){
-   if(!o.ext||o.ext<=.02)continue
-   const wy=o.wy??waterHeight(o),N=14
-   const baseY=deckY-8
-   for(const w of o.worms){
-    const bx=o.x+w.ox,bz=o.z+w.oz
-    const topY=baseY+(wy+w.breach-baseY)*o.ext
-    prev.set(bx,baseY,bz)
-    for(let j=1;j<=N;j++){
-     const f=j/N,sw=Math.sin(f*Math.PI)
-     const writheX=Math.sin(age*w.freq+w.phase+f*4.6)*10*f*o.ext+w.arch*sw*o.ext
-     const writheZ=Math.cos(age*w.freq*.85+w.phase+f*4.1)*10*f*o.ext+w.archZ*sw*o.ext
-     cur.set(bx+writheX,baseY+(topY-baseY)*f,bz+writheZ)
-     dir.subVectors(cur,prev)
-     const len=dir.length()
-     if(len>.01&&si<860){
-      mid.addVectors(prev,cur).multiplyScalar(.5)
-      q.setFromUnitVectors(up,dir.divideScalar(len))
-      const pulse=1+.16*Math.sin(age*5.4-f*11+w.phase)
-      const rad=Math.max(1.1,w.rad*(1-f*.58)*pulse)
-      mat.compose(mid,q,sc.set(rad,len*1.18,rad))
-      segs.setMatrixAt(si++,mat)
-      if(j%2===0&&ni<560){
-       q.multiply(rq)
-       mat.compose(cur,q,sc.set(rad,rad,rad))
-       nodes.setMatrixAt(ni++,mat)
-      }
+  for(const w of list){
+   if(!w.active)continue
+   const wy=w.wy??waterHeight(w),baseY=deckY-8
+   const isGrab=grab&&grab.w===w
+   const idleTopX=w.x+Math.sin(age*w.freq+w.phase+4.6)*10+w.arch*.3
+   const idleTopY=wy+w.breach
+   const idleTopZ=w.z+Math.cos(age*w.freq*.85+w.phase+4.1)*10+w.archZ*.3
+   if(isGrab){
+    const t=age-grab.start
+    const u=t<grab.lunge?T.MathUtils.clamp(t/grab.lunge,0,1):1
+    const e=u*u*(3-2*u)
+    tmpTip.set(
+     T.MathUtils.lerp(idleTopX,p.x,e),
+     T.MathUtils.lerp(idleTopY,p.y-1.2,e),
+     T.MathUtils.lerp(idleTopZ,p.z,e)
+    )
+   }else{
+    tmpTip.set(idleTopX,idleTopY,idleTopZ)
+   }
+   prev.set(w.x,baseY,w.z)
+   for(let j=1;j<=N;j++){
+    const f=j/N,sw=Math.sin(f*Math.PI)
+    const writheScale=isGrab?(.35+.65*(1-f)):1
+    const wx=Math.sin(age*w.freq+w.phase+f*4.6)*8.5*sw*writheScale+w.arch*sw*(isGrab?.3:1)
+    const wz=Math.cos(age*w.freq*.85+w.phase+f*4.1)*8.5*sw*writheScale+w.archZ*sw*(isGrab?.3:1)
+    const archY=isGrab?Math.sin(f*Math.PI)*10:0
+    cur.set(
+     T.MathUtils.lerp(w.x,tmpTip.x,f)+wx,
+     T.MathUtils.lerp(baseY,tmpTip.y,f)+archY,
+     T.MathUtils.lerp(w.z,tmpTip.z,f)+wz
+    )
+    dir.subVectors(cur,prev)
+    const len=dir.length()
+    if(len>.01&&si<MAX_W*N){
+     mid.addVectors(prev,cur).multiplyScalar(.5)
+     q.setFromUnitVectors(up,dir.divideScalar(len))
+     const pulse=1+.15*Math.sin(age*5.6-f*11+w.phase)
+     const rad=Math.max(1.05,w.rad*(1-f*.62)*pulse)
+     mat.compose(mid,q,sc.set(rad,len*1.18,rad))
+     segs.setMatrixAt(si++,mat)
+     if(j%2===0&&ni<MAX_W*8){
+      q.multiply(rq)
+      mat.compose(cur,q,sc.set(rad*1.04,rad*1.04,rad*1.04))
+      nodes.setMatrixAt(ni++,mat)
      }
-     prev.copy(cur)
     }
+    prev.copy(cur)
    }
   }
   segs.count=si;nodes.count=ni
   segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true
  }
- const pullAlpha=()=>pull?Math.sin(T.MathUtils.clamp((age-pull.start)/pull.dur,0,1)*Math.PI):0
+ const pullAlpha=()=>grab&&grab.phase==='drag'?Math.sin(T.MathUtils.clamp((age-grab.start-grab.lunge)/grab.drag,0,1)*Math.PI):0
  return {reset,tick,render,cancelPull,pullAlpha}
 })()
 function reset(){
