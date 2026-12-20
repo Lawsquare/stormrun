@@ -1,4 +1,4 @@
-const APP_VERSION='v1.23'
+const APP_VERSION='v1.24'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2224,25 +2224,25 @@ const seaTentacles=(()=>{
  const segGeo=new T.CylinderGeometry(.82,1,1,10),ringGeo=new T.TorusGeometry(.96,.24,6,12)
  const segMat=new T.MeshStandardMaterial({color:0x161922,roughness:.32,metalness:.14})
  const ringMat=new T.MeshStandardMaterial({color:0x521722,roughness:.42,metalness:.08})
- const segs=new T.InstancedMesh(segGeo,segMat,520),nodes=new T.InstancedMesh(ringGeo,ringMat,360)
+ const segs=new T.InstancedMesh(segGeo,segMat,860),nodes=new T.InstancedMesh(ringGeo,ringMat,560)
  segs.frustumCulled=nodes.frustumCulled=false;segs.count=nodes.count=0
  S.add(segs,nodes)
  const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),rq=new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI*.5),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V()
- let nextRoll=4,pullCd=0,pull=null
- function reset(){list.length=0;nextRoll=4;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
+ let nextRoll=.8,pullCd=0,pull=null
+ function reset(){list.length=0;nextRoll=.8;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
  function cancelPull(){pull=null}
  function spawnSwarm(){
-  if(list.length>=3)return
+  if(list.length>=5)return
   // Search strictly for deep floodwater spots (waterDepth >= 10m) beside/behind or ahead in the flooded ocean
-  for(let tries=0;tries<8;tries++){
-   const z=p.z+70-Math.random()*280
+  for(let tries=0;tries<10;tries++){
+   const z=p.z+80-Math.random()*300
    const cx=corridorCenter(z)
    const side=Math.random()<.5?-1:1
-   const x=cx+side*(75+Math.random()*175)
+   const x=cx+side*(68+Math.random()*185)
    const wy=waterHeight({x,z})
    if(wy<deckY+10)continue
    let tooClose=false
-   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<95){tooClose=true;break}
+   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<78){tooClose=true;break}
    if(tooClose)continue
    const count=7+Math.floor(Math.random()*3),worms=[]
    let maxH=0
@@ -2263,8 +2263,8 @@ const seaTentacles=(()=>{
  }
  function tick(dt){
   if(age>=nextRoll){
-   nextRoll=age+1.6
-   if(Math.random()<.32)spawnSwarm()
+   nextRoll=age+.45
+   if(Math.random()<.85)spawnSwarm()
   }
   for(let i=list.length-1;i>=0;i--){
    const o=list[i],t=age-o.birth,life=o.rise+o.hold+o.sink
@@ -2309,14 +2309,14 @@ const seaTentacles=(()=>{
      cur.set(bx+writheX,wy-10+(H+10)*f,bz+writheZ)
      dir.subVectors(cur,prev)
      const len=dir.length()
-     if(len>.01&&si<520){
+     if(len>.01&&si<860){
       mid.addVectors(prev,cur).multiplyScalar(.5)
       q.setFromUnitVectors(up,dir.divideScalar(len))
       const pulse=1+.14*Math.sin(age*5.2-f*11+w.phase)
       const rad=Math.max(.9,w.rad*(1-f*.62)*pulse)
       mat.compose(mid,q,sc.set(rad,len*1.16,rad))
       segs.setMatrixAt(si++,mat)
-      if(j%2===0&&ni<360){
+      if(j%2===0&&ni<560){
        q.multiply(rq)
        mat.compose(cur,q,sc.set(rad,rad,rad))
        nodes.setMatrixAt(ni++,mat)
