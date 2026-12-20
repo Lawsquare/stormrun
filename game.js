@@ -1,4 +1,4 @@
-const APP_VERSION='v1.16'
+const APP_VERSION='v1.17'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -113,7 +113,7 @@ let sky=shader(new T.SphereGeometry(1400,40,24),`
  c+=vec3(.68,.84,1.)*lightning*(halo*(.28+.95*gap)+veil*line*4.4);
  }
  gl_FragColor=vec4(c,1.);`,{side:T.BackSide})
-let spawn=V(0,121.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys={},hook,hover,age,dead,blocks,particles,cell
+let spawn=V(0,149.8,-10),p=spawn.clone(),vel=V(),yaw=0,pitch=0,mode='intro',keys={},hook,hover,age,dead,blocks,particles,cell
 const isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(matchMedia('(pointer:coarse)').matches&&'ontouchstart' in window)
 const joy={id:null,sx:0,sy:0,x:0,y:0,boost:false,moved:false,t0:0}
 const look={id:null,sx:0,sy:0,x:0,y:0,moved:false,t0:0}
@@ -229,9 +229,11 @@ function building(i,j){
    type='spire';w=11+hash(i,j,1)*5;d=11+hash(i,j,2)*5;h=168+hash(i,j,3)*64
   }
  }
- if(!i&&j<0&&j>=-3){type='shop';w=22;d=22;h=[0,92,108,98][-j]}
- if(!i&&!j){type='std';w=d=30;h=120}
+ if(!i&&j<0&&j>=-3){type='shop';w=22;d=22;h=[0,96,110,102][-j]}
+ if(!i&&!j){type='std';w=d=30;h=148}
  if(Math.abs(i)<=1&&j>0&&j<=3){type='shop';w=20;d=20;h=86+hash(i,j,4)*14}
+ // Keep all surrounding buildings near spawn clearly lower than the 148m spawn rooftop
+ if(nearSpawn&&(i||j))h=Math.min(h,92+hash(i,j,47)*24)
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
  // 1/1000 rare colossal sky-piercing megatower reaching up into the lightning clouds!
  if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
@@ -3512,7 +3514,7 @@ function frame(now){
  speed+=((hook?.hit?1:boosting()?.37:0)-speed)*(1-Math.exp(-dt*9))
  C.fov=75+speed*41;C.updateProjectionMatrix()
  C.position.copy(p);C.rotation.set(pitch+.033*Math.sin(Math.min(1,(time.value-fired)/.17)*Math.PI),yaw,0,'YXZ')
- if(mode==='intro'){C.position.set(26,163,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
+ if(mode==='intro'){C.position.set(26,186,22);C.rotation.set(-.16,Math.PI-.35,.028,'YXZ')}
  crawler.render()
  // Only sink the camera after a washout. Keep the recorded player position intact.
  if(mode==='lost'&&lostReason==='washed'){
