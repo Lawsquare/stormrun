@@ -1,4 +1,4 @@
-const APP_VERSION='v1.10'
+const APP_VERSION='v1.11'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -342,6 +342,7 @@ function weapon(t){
  gun.position.set(.29+.009*walk*Math.sin(t*10),-.245+.005*Math.sin(t*3)+.008*walk*Math.cos(t*17)-speed*.032,-.65+k*.108)
  gun.rotation.set(.125+k*.245-speed*.09,.224,-.09-.13*k)
  for(let jaw of claws)jaw.position.y=Math.cos(jaw.rotation.z)*.03*Math.min(1,k*2)
+ swingHook(t,walk)
  spool.rotation.z-=speed*.39
  flash.intensity=2*Math.max(0,1-u/.135)
  eyeCam.aspect=W/H;eyeCam.updateProjectionMatrix()
@@ -368,6 +369,45 @@ for(let i=0;i<3;i++){
  plate(edge,0,.196,-.035,.046,.054,.21,0,tooth).rotation.x=.14
  const tip=part(new T.ConeGeometry(.039,.118,6),amber,0,.15,-.137,tooth)
  tip.rotation.x=Math.PI+.48
+}
+// Suspended copy shares the launched anchor's geometry and materials.
+const pendant=new T.Group(),stowed=anchorHead.clone()
+gun.add(pendant)
+plate(steel,-.071,-.045,-.601,.046,.033,.06,.45)
+plate(amber,-.083,-.05,-.627,.033,.019,.012,.45)
+pendant.position.set(-.085,-.055,-.625)
+part(new T.TorusGeometry(.021,.006,8,20),edge,-.085,-.055,-.625)
+part(new T.CylinderGeometry(.006,.006,.13,10),black,0,-.065,0,pendant)
+for(const y of [-.023,-.112])part(new T.CylinderGeometry(.011,.011,.024,12),steel,0,y,0,pendant)
+part(new T.CylinderGeometry(.012,.012,.005,12),ice,0,-.108,0,pendant)
+part(new T.CylinderGeometry(.029,.029,.006,16),ice,0,-.156,0,pendant)
+pendant.add(stowed)
+stowed.scale.setScalar(.32)
+stowed.position.y=-.255
+stowed.rotation.x=-Math.PI/2
+const bob={last:0,yaw:0,pitch:0,x:0,z:0,vx:0,vz:0,velocity:V()}
+function swingHook(t,walk){
+ const b=bob,dt=Math.min(.07,Math.max(0,t-b.last))
+ const fresh=age<.05||t-b.last>.3
+ if(fresh||hook){
+  b.x=b.z=b.vx=b.vz=0
+ }else{
+  const dx=vel.x-b.velocity.x,dz=vel.z-b.velocity.z
+  const limit=v=>T.MathUtils.clamp(v,-5,5)
+  b.vz+=limit(12*(yaw-b.yaw)-.19*(dx*Math.cos(yaw)-dz*Math.sin(yaw)))
+  b.vx+=limit(9*(pitch-b.pitch)+.16*(dx*Math.sin(yaw)+dz*Math.cos(yaw)))
+  if(!pendant.visible)b.vz-=2.8
+  for(let left=dt;left>0;left-=1/120){
+   const h=Math.min(left,1/120)
+   b.vz=limit(b.vz+h*(61*(walk*.15*Math.sin(t*10)-b.z)-4*b.vz))
+   b.vx=limit(b.vx+h*(61*(walk*.12*Math.cos(t*9)-b.x)-4*b.vx))
+   b.z=T.MathUtils.clamp(b.z+h*b.vz,-.76,.65)
+   b.x=T.MathUtils.clamp(b.x+h*b.vx,-.7,.7)
+  }
+ }
+ b.last=t;b.yaw=yaw;b.pitch=pitch;b.velocity.copy(vel)
+ pendant.visible=!hook
+ pendant.rotation.set(b.x-.125-.65*pitch,.3+b.z*.6,b.z+.09)
 }
 // Reuse the tube buffers. More rings near the muzzle keep the bend smooth.
 const rings=56,sides=12,ropeGeo=new T.BufferGeometry(),ropeIndex=[]
