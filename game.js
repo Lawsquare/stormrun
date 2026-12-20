@@ -1,4 +1,4 @@
-const APP_VERSION='v1.15'
+const APP_VERSION='v1.16'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1559,6 +1559,36 @@ function makeSfx(ctx){
  const bufs={}
  const zipGain=ctx.createGain();zipGain.gain.value=0;zipGain.connect(master)
  let zipSrc=null
+ const seaGain=ctx.createGain()
+ seaGain.gain.value=0;seaGain.connect(master)
+ let diving=false,muted=false
+ // Overlap shifted stereo grains with equal-power windows, including the wrap.
+ function seaLoop(clip){
+  const hop=Math.floor(clip.length*.35),n=hop*24
+  const bed=ctx.createBuffer(clip.numberOfChannels,n,clip.sampleRate)
+  for(let k=0;k<24;k++){
+   const start=Math.floor(Math.random()*(clip.length-hop*2))
+   for(let ch=0;ch<clip.numberOfChannels;ch++){
+    const src=clip.getChannelData(ch),dst=bed.getChannelData(ch)
+    for(let i=0;i<hop*2;i++)dst[(k*hop+i)%n]+=src[start+i]*Math.sin(Math.PI*i/(2*hop))
+   }
+  }
+  const source=ctx.createBufferSource()
+  source.buffer=bed;source.loop=true;source.connect(seaGain);source.start()
+ }
+ function water(depth){
+  const next=depth>(diving?0:.06)
+  if(next===diving&&!muted)return
+  if(next!==diving)play(next?'dive':'surface',.88,1,0,.12)
+  muted=false;diving=next
+  seaGain.gain.setTargetAtTime(next?1.45:0,ctx.currentTime,next?.09:.045)
+  ambience.fade(next?.23:1)
+ }
+ function muteWater(paused){
+  if(!paused)diving=false
+  muted=true
+  seaGain.gain.setTargetAtTime(0,ctx.currentTime,.04)
+ }
  async function load(name){
   try{
    let arr
@@ -1572,12 +1602,14 @@ function makeSfx(ctx){
     arr=await res.arrayBuffer()
    }
    bufs[name]=await ctx.decodeAudioData(arr)
+   if(name==='submerged')seaLoop(bufs[name])
    if(name==='zip'&&!zipSrc){
     zipSrc=ctx.createBufferSource();zipSrc.buffer=bufs.zip;zipSrc.loop=true
     zipSrc.connect(zipGain);zipSrc.start()
    }
   }catch{}
  }
+ load('dive');load('submerged');load('surface')
  load('fire');load('zip');load('jump');load('grab');load('step')
  function play(name,vol,rate,pan=0,wet=0,heavyBus=false,cutoff=0){
   const b=bufs[name];if(!b)return
@@ -1602,6 +1634,7 @@ function makeSfx(ctx){
   s.start()
  }
  return {
+  water,muteWater,
   fire(){play('fire',1.15,.96+Math.random()*.08)},
   jump(air){play('jump',air?.75:.88,(air?1.12:.95)+Math.random()*.06)},
   grab(caught){play('grab',caught?1.25:.85,caught?.84:1+Math.random()*.06,0,.28)},
@@ -2812,6 +2845,7 @@ if(typeof langBtn!=='undefined'){
 }
 applyLang()
 function panel(m,reason='washed'){
+ sfx?.muteWater(m==='pause')
  ambience?.fade(0)
  sfx?.zip(0)
  playingThunder?.stop()
@@ -3488,7 +3522,7 @@ function frame(now){
  }
  stretch.uniforms.immersion.value=mode==='intro'?0:Math.max(0,waterHeight(C.position)-C.position.y)
  C.updateMatrixWorld()
- if(mode==='play')weapon(time.value)
+ if(mode==='play'){weapon(time.value);sfx?.water(stretch.uniforms.immersion.value)}
  sfx?.zip(mode==='play'&&!crawler.captive?(hook?.hit?(boosting()?1.25:1):hook?.38:0):0)
  towLine()
  updateLightning()
