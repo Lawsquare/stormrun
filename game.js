@@ -1,4 +1,4 @@
-const APP_VERSION='v1.32'
+const APP_VERSION='v1.33'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -249,49 +249,51 @@ rigScene.add(gun,new T.HemisphereLight(0xcdeaff,0x413a56,1.5))
 function lamp(scene,color,power,x,y,z){
  let l=new T.DirectionalLight(color,power);l.position.set(x,y,z);scene.add(l)
 }
-lamp(rigScene,0xb7dcff,3,1,4,2);lamp(rigScene,0x45dbff,5,-3,2,-4);lamp(rigScene,0xff3545,4,3,1,-3)
-const steel=0x52637a,black=0x111826,edge=0x8798aa,amber=0xffbf08,ice=0x79faff
-// A shared brushed finish breaks up the hard specular band on the launcher.
-const finishMap=(()=>{
- const c=document.createElement('canvas'),ctx=c.getContext('2d')
- c.width=c.height=512
- let pixels=ctx.createImageData(512,512)
- for(let i=0;i<pixels.data.length;i+=4){
- let value=178+72*Math.random()
- pixels.data.set([value,value,value,255],i)
+lamp(rigScene,0xe3edf5,3.3,1,4,2);lamp(rigScene,0x99b5c8,3.2,-3,2,-4);lamp(rigScene,0xffc6a6,2,3,1,-3)
+const steel=0x8b9293,black=0x323539,edge=0xcad1d2,castIron=0xaca197,ice=0x71b8c1
+// Shared cast-metal grain, chipped edges and scoring. Green stores roughness.
+function foundryMaps(rim){
+ const n=512,canvas=()=>{const c=document.createElement('canvas');c.width=c.height=n;return c}
+ const albedo=canvas(),relief=canvas(),paint=albedo.getContext('2d'),height=relief.getContext('2d')
+ const color=paint.createImageData(n,n),surface=height.createImageData(n,n)
+ let seed=731
+ const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const layers=[8,32,128].map(size=>Float32Array.from({length:size*size},random))
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=4*(x+n*y),grain=random()-.5
+  let stain=0
+  for(let k=0;k<3;k++){
+   const size=8<<(2*k),u=x*size/n,v=y*size/n,X=u|0,Y=v|0,fx=u-X,fy=v-Y
+   const data=layers[k],r=Y*size,s=(Y+1)%size*size,j=(X+1)%size
+   stain+=((data[r+X]*(1-fx)+data[r+j]*fx)*(1-fy)+(data[s+X]*(1-fx)+data[s+j]*fx)*fy-.5)/(k+1)
+  }
+  const dist=Math.min(y,n-1-y,rim?Math.min(x,n-1-x):n)
+  const chip=dist<9+stain*26+grain*14,pit=random()<.026
+  const v=chip?255:154+stain*144+grain*82-(pit?82:0)
+  color.data.set([v,v-4,v-8,255],i)
+  surface.data.set([128+grain*42+stain*35-(pit?65:0),chip?105:205-stain*67+grain*43,0,255],i)
  }
- ctx.putImageData(pixels,0,0)
- for(let i=0;i<1350;i++){
- let x=Math.random()*512,y=Math.random()*512,len=3+Math.random()**5*64
- ctx.strokeStyle=i%3?'#21232935':'#ffffffb0';ctx.lineWidth=.3+Math.random()*.84
- ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len*(Math.random()-.5)*.16,y+len);ctx.stroke()
+ paint.putImageData(color,0,0);height.putImageData(surface,0,0)
+ for(let i=0;i<420;i++){
+  const x=random()*n,y=random()*n,l=4+random()**5*115,dx=(random()-.5)*l
+  paint.strokeStyle=i%3?'#24222090':'#ffffffc0';paint.lineWidth=.7+random()*2.4
+  paint.beginPath();paint.moveTo(x,y);paint.lineTo(x+dx,y+l);paint.stroke()
  }
- let map=new T.CanvasTexture(c);map.anisotropy=4
- return map
-})()
-// Baked diagonal safety bands over the same scratched enamel as the casing.
-const hazardMap=(()=>{
- const c=document.createElement('canvas'),ctx=c.getContext('2d')
- c.width=c.height=512
- ctx.drawImage(finishMap.image,0,0)
- ctx.fillStyle='#101215'
- for(let i=-512;i<1024;i+=256){
-  ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i+112,0)
-  ctx.lineTo(i+624,512);ctx.lineTo(i+512,512);ctx.fill()
- }
- const map=new T.CanvasTexture(c);map.anisotropy=8
- return map
-})()
-function enamel(mesh,striped=false){
- const mat=mesh.material
- mat.metalness=.14;mat.roughness=.61
- mat.emissive.setHex(0xffae00);mat.emissiveIntensity=.38
- mat.emissiveMap=mat.map=striped?hazardMap:finishMap
- return mesh
+ const tex=c=>{const map=new T.CanvasTexture(c);map.anisotropy=4;return map}
+ const bumpMap=tex(relief)
+ return {map:tex(albedo),bumpMap,roughnessMap:bumpMap}
 }
+const panelFinish=foundryMaps(true),turnedFinish=foundryMaps(false),armMaterials=new Map()
 function part(geo,c,x,y,z,parent=gun){
- let m=new T.Mesh(geo,c===ice?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,map:finishMap,metalness:.46,roughness:.5,roughnessMap:finishMap,bumpMap:finishMap,bumpScale:.00048}))
- if(c===amber)enamel(m)
+ const key=c+':'+(geo===box)
+ if(!armMaterials.has(key)){
+  const polished=c===edge
+  armMaterials.set(key,c===ice?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({
+   color:c,...(geo===box?panelFinish:turnedFinish),metalness:polished?.64:.38,
+   roughness:polished?.46:.93,bumpScale:polished?.00021:.0028
+  }))
+ }
+ const m=new T.Mesh(geo,armMaterials.get(key))
  m.position.set(x,y,z);parent.add(m);return m
 }
 function plate(c,x,y,z,w,h,d,a=0,parent){
@@ -303,74 +305,85 @@ function tube(c,z,r,len,x=0,y=0){
 function pad(c,x,y,z,w,h,d){
  let o=part(new T.SphereGeometry(1,16,12),c,x,y,z);o.scale.set(w,h,d);return o
 }
-// Armored gauntlet and curled support fingers
-pad(black,.055,-.195,.16,.09,.15,.18).rotation.x=.6
-pad(0x273548,-.095,-.184,-.185,.078,.084,.125)
-pad(black,-.194,-.278,-.12,.083,.16,.09).rotation.z=-.78
-for(let i=0;i<4;i++){
- pad(black,-.083,-.126,-.264+i*.047,.042,.066,.029)
- plate(steel,-.118,-.126,-.264+i*.047,.019,.048,.036,-.18)
+// Cybernetic / industrial forearm-mounted Grapple Arm (replaces gun silhouette: no pistol grip, no iron sights, no rail!)
+// 1. Armored exoskeleton forearm cuff & segmented gauntlet plates extending from lower-right
+plate(black,.01,-.015,.22,.145,.135,.34)
+plate(castIron,.082,.005,.16,.024,.105,.26)
+plate(steel,-.074,.005,.16,.022,.095,.25)
+plate(steel,0,.066,.19,.118,.024,.28)
+plate(black,0,-.078,.17,.116,.024,.29)
+// Segmented forearm armor ribs + recessed glowing cyan hydraulic spine
+for(let i=0;i<5;i++){
+ const rz=.30-i*.062
+ plate(i%2?steel:black,0,.082,rz,.098,.014,.032)
+ plate(ice,0,.087,rz,.026,.007,.022)
 }
-pad(black,-.103,-.088,-.149,.036,.034,.086).rotation.x=.35
-plate(black,0,-.115,.04,.107,.18,.092).rotation.x=.25
-tube(black,-.153,.077,.64)
-for(let i=0;i<8;i++)tube(i%3?steel:ice,-.24-i*.023,.083,.013)
-for(let [z,r,l,c] of [[-.46,.09,.106,amber],[-.49,.094,.018,black],[-.52,.079,.032,steel],[-.54,.075,.009,ice],[0,.113,.34,amber],[.17,.104,.04,black],[.195,.082,.014,edge],[.21,.074,.02,black]])tube(c,z,r,l)
+// 2. Twin external hydraulic actuator pistons bridging forearm to mechanical wrist
 for(let s of [-1,1]){
- plate(black,.095*s,0,0,.038,.113,.34)
- enamel(plate(amber,.114*s,0,-.006,.012,.095,.228),true)
- plate(edge,.069*s,.063,-.262,.024,.026,.46)
- plate(amber,.069*s,.079,-.27,.03,.012,.36)
- for(let z of [-.14,.125])pad(edge,.118*s,0,z,.009,.012,.012)
+ tube(black,.04,.024,.26,.092*s,.038)
+ tube(edge,-.11,.013,.24,.092*s,.038)
+ tube(castIron,-.03,.029,.042,.092*s,.038)
+ tube(black,-.19,.026,.038,.092*s,.038)
+ // Lower structural brace bar
+ plate(steel,.072*s,-.052,-.04,.018,.022,.34,s*.18)
 }
-for(let z of [-.126,.102,.148]){
- tube(black,z,.114,.009);tube(edge,z+.005,.1145,.0016)
-}
-for(let z of [-.119,.096]){
- let fastener=tube(black,z,.009,.005,-.121,.027)
- fastener.rotation.set(0,Math.PI/2,0)
- let cap=tube(edge,z,.005,.006,-.122,.027)
- cap.rotation.set(0,Math.PI/2,0)
-}
-plate(amber,0,.104,0,.087,.032,.33)
-for(let i=0;i<10;i++)plate(black,0,.127,-.14+i*.026,.094,.013,.015)
-for(let s of [-1,1])plate(black,.045*s,.146,.091,.02,.061,.05,s*-.19)
-for(let s of [-1,1])plate(ice,.05*s,.168,.117,.012,.009,.005)
-plate(ice,0,.107,-.43,.012,.027,.014)
-tube(steel,.23,.058,.03);let spool=new T.Group();gun.add(spool);spool.position.z=.23
+// 3. Articulated mechanical wrist cuff & recessed cable emitter core
+tube(black,-.05,.092,.16)
+tube(steel,-.15,.084,.08)
+tube(castIron,-.21,.088,.055)
+tube(black,-.26,.076,.065)
+tube(ice,-.295,.068,.012)
+tube(black,-.33,.062,.055)
+// Glowing core emitter ring inside the palm of the grapple arm
+tube(ice,-.365,.026,.016)
+// Wrist armor shroud plates (top & bottom curved shields)
+plate(castIron,0,.095,-.13,.092,.022,.16)
+plate(black,0,.104,-.14,.052,.012,.12)
+plate(steel,0,-.092,-.14,.088,.022,.18)
+// 4. Exposed side-mounted motorized winch drum (spins rapidly during grapple pull!)
+let spool=new T.Group();gun.add(spool);spool.position.set(-.096,.012,.03);spool.rotation.y=Math.PI/2
+part(new T.CylinderGeometry(.058,.058,.038,16),black,0,0,0,spool).rotation.x=Math.PI/2
+part(new T.CylinderGeometry(.046,.046,.044,16),steel,0,0,0,spool).rotation.x=Math.PI/2
 for(let i=0;i<8;i++){
  let a=i*Math.PI/4
- plate(i%2?ice:amber,.043*Math.sin(a),.043*Math.cos(a),.017,.018,.009,.006,-a,spool)
+ plate(i%2?ice:castIron,.038*Math.sin(a),.038*Math.cos(a),.022,.015,.008,.006,-a,spool)
 }
-tube(black,.249,.028,.019)
-tube(ice,.26,.016,.006)
-const claws=[]
+part(new T.CylinderGeometry(.016,.016,.052,12),edge,0,0,0,spool).rotation.x=Math.PI/2
+// 5. Detachable 3-prong hydraulic grapple claw head (IS the actual flying grapple hook!)
+const clawHead=new T.Group(),claws=[]
+gun.add(clawHead)
+part(new T.CylinderGeometry(.068,.076,.05,16),black,0,0,-.305,clawHead).rotation.x=Math.PI/2
+part(new T.CylinderGeometry(.058,.062,.025,16),edge,0,0,-.34,clawHead).rotation.x=Math.PI/2
 for(let i=0;i<3;i++){
- let jaw=new T.Group();gun.add(jaw);jaw.rotation.z=i*2*Math.PI/3+.45;claws.push(jaw)
- plate(amber,0,.097,-.495,.042,.034,.19,0,jaw)
- plate(amber,0,.097,-.613,.036,.027,.081,0,jaw).rotation.x=-.58
- plate(black,0,.116,-.515,.019,.006,.09,0,jaw)
- plate(edge,0,.128,-.59,.028,.014,.075,0,jaw).rotation.x=.53
- for(let side of [-1,1]){
- let pin=part(new T.CylinderGeometry(.018,.018,.009,12),edge,.023*side,.098,-.566,jaw)
+ let jaw=new T.Group();clawHead.add(jaw);jaw.rotation.z=i*2*Math.PI/3+.52;claws.push(jaw)
+ const pin=part(new T.CylinderGeometry(.021,.021,.048,12),edge,0,.092,-.31,jaw)
  pin.rotation.z=Math.PI/2
- plate(black,.029*side,.098,-.566,.003,.005,.023,0,jaw)
- }
+ plate(black,0,.104,-.355,.046,.032,.13,0,jaw)
+ plate(castIron,0,.118,-.40,.038,.026,.15,0,jaw)
+ plate(steel,0,.106,-.505,.030,.024,.12,0,jaw).rotation.x=-.48
+ plate(edge,0,.072,-.575,.020,.016,.085,0,jaw).rotation.x=-.88
+ plate(ice,0,.132,-.395,.010,.008,.11,0,jaw)
 }
-let fired=-10,muzzle=[0,0],flash=new T.PointLight(0xff9334,0,1)
-gun.add(flash);flash.position.set(0,.12,-.6)
+let fired=-10,dockedAt=-10,wasHooked=false,muzzle=[0,0],flash=new T.PointLight(0x66e8ff,0,1.2)
+gun.add(flash);flash.position.set(0,.04,-.42)
 function weapon(t){
- let u=t-fired,k=Math.max(0,Math.sin(Math.min(1,u/.135)*Math.PI))*Math.exp(-u*5)
+ let u=t-fired,k=Math.max(0,Math.sin(Math.min(1,u/.14)*Math.PI))*Math.exp(-u*5.2)
  let walk=Math.min(1,Math.hypot(vel.x,vel.z)/15)
- gun.position.set(.29+.009*walk*Math.sin(t*10),-.245+.005*Math.sin(t*3)+.008*walk*Math.cos(t*17)-speed*.032,-.65+k*.108)
- gun.rotation.set(.125+k*.245-speed*.09,.224,-.09-.13*k)
- for(let jaw of claws)jaw.position.y=Math.cos(jaw.rotation.z)*.03*Math.min(1,k*2)
- swingHook(t,walk)
- spool.rotation.z-=speed*.39
- flash.intensity=2*Math.max(0,1-u/.135)
+ gun.position.set(.30+.009*walk*Math.sin(t*10),-.235+.005*Math.sin(t*3)+.008*walk*Math.cos(t*17)-speed*.034,-.56+k*.095)
+ gun.rotation.set(.10+k*.19-speed*.08,.20,-.08-.11*k)
+ // The arm's own front claw head detaches when fired and snaps back into the wrist socket on retract!
+ if(!hook&&wasHooked)dockedAt=t
+ wasHooked=!!hook
+ clawHead.visible=!hook
+ if(clawHead.visible){
+  const du=T.MathUtils.clamp((t-dockedAt)/.11,0,1)
+  clawHead.position.z=-.22*(1-du)*(1-du)
+ }
+ spool.rotation.z-=speed*.45
+ flash.intensity=2.2*Math.max(0,1-u/.14)
  eyeCam.aspect=W/H;eyeCam.updateProjectionMatrix()
  gun.updateWorldMatrix(true,false)
- let a=gun.localToWorld(V(0,0,-.64)).project(eyeCam)
+ let a=gun.localToWorld(V(0,0,-.36)).project(eyeCam)
  muzzle=[(1+a.x)*W/2,(1-a.y)*H/2]
 }
 // Retractable three-tine anchor, pointing down its local -Z axis.
@@ -380,58 +393,20 @@ function collar(z,r,len,color){
  const m=part(new T.CylinderGeometry(r,r,len,16),color,0,0,z,anchorHead)
  m.rotation.x=Math.PI/2
 }
-collar(.22,.065,.36,steel);collar(.35,.084,.055,amber)
+collar(.22,.065,.36,steel);collar(.35,.084,.055,castIron)
 collar(.39,.054,.07,black);collar(.13,.102,.08,edge)
 for(let i=0;i<3;i++){
  let hub=new T.Group(),tooth=new T.Group()
  anchorHead.add(hub);hub.rotation.z=i*2*Math.PI/3+.3
  hub.add(tooth);tooth.position.set(0,.065,.17);teeth.push(tooth)
- const pin=part(new T.CylinderGeometry(.041,.041,.085,12),amber,0,0,0,tooth)
+ const pin=part(new T.CylinderGeometry(.041,.041,.085,12),castIron,0,0,0,tooth)
  pin.rotation.z=Math.PI/2
  plate(steel,0,.094,.03,.056,.21,.054,0,tooth).rotation.x=.31
  plate(edge,0,.196,-.035,.046,.054,.21,0,tooth).rotation.x=.14
- const tip=part(new T.ConeGeometry(.039,.118,6),amber,0,.15,-.137,tooth)
+ const tip=part(new T.ConeGeometry(.039,.118,6),castIron,0,.15,-.137,tooth)
  tip.rotation.x=Math.PI+.48
 }
-// Suspended copy shares the launched anchor's geometry and materials.
-const pendant=new T.Group(),stowed=anchorHead.clone()
-gun.add(pendant)
-plate(steel,-.071,-.045,-.601,.046,.033,.06,.45)
-plate(amber,-.083,-.05,-.627,.033,.019,.012,.45)
-pendant.position.set(-.085,-.055,-.625)
-part(new T.TorusGeometry(.021,.006,8,20),edge,-.085,-.055,-.625)
-part(new T.CylinderGeometry(.006,.006,.13,10),black,0,-.065,0,pendant)
-for(const y of [-.023,-.112])part(new T.CylinderGeometry(.011,.011,.024,12),steel,0,y,0,pendant)
-part(new T.CylinderGeometry(.012,.012,.005,12),ice,0,-.108,0,pendant)
-part(new T.CylinderGeometry(.029,.029,.006,16),ice,0,-.156,0,pendant)
-pendant.add(stowed)
-stowed.scale.setScalar(.32)
-stowed.position.y=-.255
-stowed.rotation.x=-Math.PI/2
-const bob={last:0,yaw:0,pitch:0,x:0,z:0,vx:0,vz:0,velocity:V()}
-function swingHook(t,walk){
- const b=bob,dt=Math.min(.07,Math.max(0,t-b.last))
- const fresh=age<.05||t-b.last>.3
- if(fresh||hook){
-  b.x=b.z=b.vx=b.vz=0
- }else{
-  const dx=vel.x-b.velocity.x,dz=vel.z-b.velocity.z
-  const limit=v=>T.MathUtils.clamp(v,-5,5)
-  b.vz+=limit(12*(yaw-b.yaw)-.19*(dx*Math.cos(yaw)-dz*Math.sin(yaw)))
-  b.vx+=limit(9*(pitch-b.pitch)+.16*(dx*Math.sin(yaw)+dz*Math.cos(yaw)))
-  if(!pendant.visible)b.vz-=2.8
-  for(let left=dt;left>0;left-=1/120){
-   const h=Math.min(left,1/120)
-   b.vz=limit(b.vz+h*(61*(walk*.15*Math.sin(t*10)-b.z)-4*b.vz))
-   b.vx=limit(b.vx+h*(61*(walk*.12*Math.cos(t*9)-b.x)-4*b.vx))
-   b.z=T.MathUtils.clamp(b.z+h*b.vz,-.76,.65)
-   b.x=T.MathUtils.clamp(b.x+h*b.vx,-.7,.7)
-  }
- }
- b.last=t;b.yaw=yaw;b.pitch=pitch;b.velocity.copy(vel)
- pendant.visible=!hook
- pendant.rotation.set(b.x-.125-.65*pitch,.3+b.z*.6,b.z+.09)
-}
+// Dangling pendant removed — the grapple arm's own front clawHead detaches on fire and snaps back into the wrist socket!
 // Reuse the tube buffers. More rings near the muzzle keep the bend smooth.
 const rings=56,sides=12,ropeGeo=new T.BufferGeometry(),ropeIndex=[]
 const ropePos=new T.BufferAttribute(new Float32Array((rings+1)*(sides+1)*3),3)
