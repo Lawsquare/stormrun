@@ -1,4 +1,4 @@
-const APP_VERSION='v1.20'
+const APP_VERSION='v1.21'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1714,8 +1714,8 @@ function updateLightning(){
  src.connect(volume).connect(sound.destination);src.start();playingThunder=src
  }
 }
-// Compensate for applying gravity before movement at 120 Hz.
-const jumpSpeed=Math.sqrt(2*31*40)+31/240
+// Compensate for applying gravity before movement at 120 Hz (snappier gravity = less floaty hang-time).
+const jumpGravity=56,jumpSpeed=Math.sqrt(2*jumpGravity*40)+jumpGravity/240
 let coasting=false,jumpsLeft=2
 // Each foot has its own planted world position, swing arc and landing clock.
 function makeCrawler(){
@@ -2661,8 +2661,8 @@ function step(dt){
  let blend=1-Math.exp(-drag*dt)
  vel.x+=(move.x-vel.x)*blend;vel.z+=(move.z-vel.z)*blend
  }else{vel.x=move.x;vel.z=move.z}
- if(hover>0&&vel.y<=0)vel.y=hover>.98?0:-2.4
- else vel.y=vel.y< -75?-75+(vel.y+75)*Math.exp(-2*dt):Math.max(-75,vel.y-31*dt)
+ if(hover>0&&vel.y<=0)vel.y=hover>.22?-1.8:-7.5
+ else vel.y=vel.y< -95?-95+(vel.y+95)*Math.exp(-2*dt):Math.max(-95,vel.y-jumpGravity*dt)
  }
  for(let k of ['y','x','z']){
  p[k]+=vel[k]*dt
@@ -2717,7 +2717,7 @@ function step(dt){
   }
  }
  if(pull&&p.distanceTo(hook.pos)<=Math.max(hook.stop+.02,vel.y===0?1.86:0)){
- hook=null;hover=1.55
+ hook=null;hover=.42
  // Arrival launches the first jump. Hover begins at its apex.
  for(let axis of ['x','z'])if(vel[axis]!==0)vel[axis]=incoming[axis]
  vel.y=jumpSpeed;jumpsLeft=1
