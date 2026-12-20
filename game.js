@@ -1,6 +1,6 @@
-const APP_VERSION='v1.33'
+const APP_VERSION='v1.34'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
-const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
+const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
 onresize=()=>{W=fx.width=innerWidth;H=fx.height=innerHeight;R.setSize(W,H);C.aspect=W/H;C.updateProjectionMatrix()}
 onresize()
@@ -30,7 +30,7 @@ function put(o,x,y,z,w,h,d,color,a=0){
  if(color){tmpColor.set(color);o.setColorAt(o.count,tmpColor)}o.setMatrixAt(o.count++,dummy.matrix)
 }
 function finish(o){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true}
-const ground=obj(new T.PlaneGeometry(3200,3200),roof);ground.rotation.x=-Math.PI/2
+const ground=obj(new T.PlaneGeometry(5400,5400),roof);ground.rotation.x=-Math.PI/2
 let time={value:0}
 const lightning={value:0},boltAxis={value:new T.Vector2()},spreadTime=.38
 const boltCanvas=document.createElement('canvas')
@@ -92,7 +92,7 @@ function shader(geo,body,extra={}){
  float fb(vec2 p){return noise(p)*.5+noise(p*2.1)*.26+noise(p*4.4)*.14+noise(p*9.)*.07+noise(p*18.)*.03;}
  void main(){${body}}`,...extra}))
 }
-let sky=shader(new T.SphereGeometry(1400,40,24),`
+let sky=shader(new T.SphereGeometry(3400,40,24),`
  vec3 d=normalize(v);vec2 p=d.xz/(max(d.y,0.)+.15)*2.;
  vec2 wind=vec2(.057,.012)*t;
  float mass=fb(p*.7+wind);
@@ -1032,12 +1032,22 @@ function rebuild(){
  put(towers,x,h/2,z,w,h,d)
  let tFirst=towers.count,trFirst=trim.count
  if((!i&&!j)||h<=deckY+2)continue
- let extras=balconies.get(id)
+ buildMasses({x,z,w,h,d,type,cbd,i,j,id},byId)
+ if(towers.count>tFirst)towerRanges.set(id,[tFirst,towers.count])
+ if(trim.count>trFirst)trimRanges.set(id,[trFirst,trim.count])
+ }
+ for(const a of zones)a.needsUpdate=true
+ finish(ribs);finish(towers);finish(trim)
+}
+// Share the complete architectural silhouette across both distance bands.
+function buildMasses({x,z,w,h,d,type,cbd,i,j,id},byId,far=null){
+ let extras=far?null:balconies.get(id)
  const addBox=(cx,cy,cz,bw,bh,bd)=>{
   if(!extras){extras=[];balconies.set(id,extras)}
   extras.push(new T.Box3().setFromCenterAndSize(V(cx,cy,cz),V(bw,bh,bd)))
  }
  const addTower=(cx,cy,cz,bw,bh,bd)=>{
+  if(far){far.push(cx,cy,cz,bw,bh,bd);return}
   if(towers.count>=7985)return
   put(towers,cx,cy,cz,bw,bh,bd);addBox(cx,cy,cz,bw,bh,bd)
  }
@@ -1049,7 +1059,7 @@ function rebuild(){
   let bw=Math.min(52,w+6),bd=Math.min(52,d+6)
   addTower(x,deckY+75,z,bw,150,bd)
   // Massive structural dark rings + eerie faint high-altitude beacon bands every ~140m
-  if(trim.count<7950){
+  if(!far&&trim.count<7950){
    for(let ry=deckY+150;ry<h-20;ry+=135){
     put(trim,x,ry,z,w+2.8,3.6,d+2.8,0x1a222d)
     put(trim,x,ry+2.4,z,w+3.1,1.1,d+3.1,ry>h*.6?0xb8291e:0x3f88a8)
@@ -1061,7 +1071,7 @@ function rebuild(){
    curW*=.74;curD*=.74
    let th=52+tier*10+hash(i+tier,j,185)*18
    addTower(x,curY+th*.5,z,curW,th,curD)
-   if(trim.count<7970){
+   if(!far&&trim.count<7970){
     put(trim,x,curY+1.4,z,curW+2.2,2.8,curD+2.2,0x1d2633)
     put(trim,x,curY+th-.8,z,curW+1.4,1.2,curD+1.4,tier>=2?0xd93224:0x4ea6c8)
    }
@@ -1072,7 +1082,7 @@ function rebuild(){
   // Colossal 8-9x mega-complex: wide stepped podium + multiple rising towers/halls (no poles!)
   let p1w=w*.78,p1d=d*.78,p1h=18+hash(i,j,61)*18
   addTower(x,h+p1h*.5,z,p1w,p1h,p1d)
-  if(trim.count<7975){
+  if(!far&&trim.count<7975){
    put(trim,x,h+.5,z,w+1,1,d+1,0x222c38)
    put(trim,x,h+p1h+.5,z,p1w+1,1,p1d+1,0x2f3c4c)
   }
@@ -1102,7 +1112,7 @@ function rebuild(){
  }else if(type==='long'){
   // Super-long horizontal or vertical modern slab building (~118-142m long!)
   let wideX=w>d
-  if(trim.count<7975)put(trim,x,h+.45,z,w+.8,.9,d+.8,0x273342)
+  if(!far&&trim.count<7975)put(trim,x,h+.45,z,w+.8,.9,d+.8,0x273342)
   let sw=wideX?w*.66:w*.82,sd=wideX?d*.82:d*.66,sh=10+hash(i,j,67)*16
   let off=(hash(i,j,68)-.5)*(wideX?(w-sw)*.6:(d-sd)*.6)
   let lx=x+(wideX?off:0),lz=z+(wideX?0:off)
@@ -1122,7 +1132,7 @@ function rebuild(){
   if(h>deckY+rh+16){
    let ringY=Math.min(h-rh*.5-2,Math.max(deckY+14,h*.62)),rw=Math.min(44,w+5),rd=Math.min(44,d+5)
    addTower(x,ringY,z,rw,rh,rd)
-   if(trim.count<7980){
+   if(!far&&trim.count<7980){
     put(trim,x,ringY-rh*.5-.3,z,rw+.5,.6,rd+.5,0x1a222c)
     put(trim,x,ringY+rh*.5+.3,z,rw+.5,.6,rd+.5,0x2f3b48)
    }
@@ -1144,13 +1154,13 @@ function rebuild(){
   let bd=wideX?Math.min(30,d+6):Math.min(45,d+6)
   let bh=9+hash(i,j,69)*6
   addTower(x,h+bh*.5,z,bw,bh,bd)
-  if(trim.count<7980){
+  if(!far&&trim.count<7980){
    put(trim,x,h+bh+.45,z,bw+.6,.7,bd+.6,0x2a3644)
    put(trim,x,h+.3,z,bw+.4,.55,bd+.4,0x78563a)
   }
   topY=h+bh;topW=bw;topD=bd
  }else if(type==='shop'){
-  if(trim.count<7975){
+  if(!far&&trim.count<7975){
    put(trim,x,h+.5,z,w+.6,1,d+.6,0x2a333e)
   }
   if(hash(i,j,115)<.55){
@@ -1162,7 +1172,7 @@ function rebuild(){
   let ovW=Math.min(40,w+14+hash(i,j,80)*8),ovD=Math.min(40,d+12+hash(i,j,81)*8)
   let shiftX=(hash(i,j,82)-.5)*8,shiftZ=(hash(i,j,83)-.5)*8
   addTower(x+shiftX,h+ovH*.5,z+shiftZ,ovW,ovH,ovD)
-  if(trim.count<7980)put(trim,x+shiftX,h-.4,z+shiftZ,ovW+.6,.8,ovD+.6,0x1e2530)
+  if(!far&&trim.count<7980)put(trim,x+shiftX,h-.4,z+shiftZ,ovW+.6,.8,ovD+.6,0x1e2530)
   topX=x+shiftX;topZ=z+shiftZ;topY=h+ovH;topW=ovW;topD=ovD
  }else if(type==='ziggurat'){
   let curY=h,curW=w,curD=d
@@ -1177,7 +1187,7 @@ function rebuild(){
    let gy=Math.min(h-5,Math.max(deckY+12,h*.55)),gw=Math.min(38,w+6),gd=Math.min(38,d+6)
    addTower(x,gy,z,gw,6,gd)
   }
-  if(trim.count<7975){
+  if(!far&&trim.count<7975){
    let tx=x+(hash(i,j,86)-.5)*(w*.42),tz=z+(hash(i,j,87)-.5)*(d*.42)
    put(trim,tx,h+3,tz,5.5,6,5.5,0x444e59)
    put(trim,tx,h+6.4,tz,6.1,.8,6.1,0x272f38)
@@ -1192,7 +1202,7 @@ function rebuild(){
   let bx=w*.38,bz=d*.38,th=15+hash(i,j,101)*14
   for(let sx of [-1,1])for(let sz of [-1,1])addSpire(x+sx*bx,z+sz*bz,5.2,th)
   addSpire(x,z,8,th+15)
-  if(trim.count<7960){
+  if(!far&&trim.count<7960){
    let cw=Math.min(40,w+9),cd=Math.min(40,d+9),wh=7,wy=deckY+wh*.5
    put(trim,x,wy,z-cd*.5,cw,wh,1.5,0x2a323d)
    put(trim,x,wy,z+cd*.5,cw,wh,1.5,0x2a323d)
@@ -1209,7 +1219,7 @@ function rebuild(){
    let sw=axisX?w*frac:w,sd=axisX?d:d*frac
    let ox=axisX?dir*(w-sw)*.5:0,oz=axisX?0:dir*(d-sd)*.5
    addTower(x+ox,curY+stepH*.5,z+oz,sw,stepH,sd)
-   if(trim.count<7980)put(trim,x+ox,curY+stepH+.35,z+oz,sw+.4,.7,sd+.4,0x324152)
+   if(!far&&trim.count<7980)put(trim,x+ox,curY+stepH+.35,z+oz,sw+.4,.7,sd+.4,0x324152)
    curY+=stepH;topX=x+ox;topZ=z+oz;topW=sw;topD=sd
   }
   topY=curY
@@ -1222,7 +1232,7 @@ function rebuild(){
    addTower(x-sep,h+colH*.5,z,colW,colH,thick)
    addTower(x+sep,h+colH*.5,z,colW,colH,thick)
    addTower(x,h+colH+beamH*.5,z,span+2,beamH,thick+1)
-   if(trim.count<7975){
+   if(!far&&trim.count<7975){
     put(trim,x,h+colH-.5,z,span-colW*2+1,1,thick+1.4,0x273545)
     put(trim,x,h+colH+beamH+.45,z,span+2.6,.9,thick+1.6,0x3e5266)
    }
@@ -1230,7 +1240,7 @@ function rebuild(){
    addTower(x,h+colH*.5,z-sep,thick,colH,colW)
    addTower(x,h+colH*.5,z+sep,thick,colH,colW)
    addTower(x,h+colH+beamH*.5,z,thick+1,beamH,span+2)
-   if(trim.count<7975){
+   if(!far&&trim.count<7975){
     put(trim,x,h+colH-.5,z,thick+1.4,1,span-colW*2+1,0x273545)
     put(trim,x,h+colH+beamH+.45,z,thick+1.6,.9,span+2.6,0x3e5266)
    }
@@ -1241,7 +1251,8 @@ function rebuild(){
  if(type!=='shop'&&type!=='cathedral'&&type!=='mega'&&type!=='long'&&type!=='hollow'&&h>deckY+26){
   for(let [di,dj,seed] of [[1,0,111],[0,1,112]]){
    if(hash(i,j,seed)>=.22)continue
-   let nb=byId.get((i+di)+','+(j+dj))
+   let nb=far?building(i+di,j+dj):byId.get((i+di)+','+(j+dj))
+   if(!nb&&!far){const neighbor=building(i+di,j+dj);if(!erased(neighbor))nb=neighbor}
    if(!nb||nb.type==='shop'||nb.type==='cathedral'||nb.type==='mega'||nb.type==='long'||nb.type==='hollow'||nb.h<=deckY+26)continue
    let maxH=Math.min(h,nb.h)-10,minH=deckY+20
    if(maxH<=minH)continue
@@ -1254,7 +1265,7 @@ function rebuild(){
     if(spanLen<5)continue
     let sx=di?spanLen:bw,sz=di?bw:spanLen
     addTower(bx,by,bz,sx,bh,sz)
-    if(trim.count<7975){
+    if(!far&&trim.count<7975){
      put(trim,bx,by-bh*.5-.35,bz,sx+.3,.7,sz+.5,0x212c38)
      put(trim,bx,by+bh*.5+.35,bz,sx+.3,.7,sz+.5,0x496178)
     }
@@ -1269,16 +1280,69 @@ function rebuild(){
    addTower(topX+ox,topY+ph*.5,topZ+oz,pw,ph,pd)
   }
  }
- if(towers.count>tFirst)towerRanges.set(id,[tFirst,towers.count])
- if(trim.count>trFirst)trimRanges.set(id,[trFirst,trim.count])
+}
+const skyline=batch(new T.MeshBasicMaterial(),20000)
+skyline.count=0
+// Both passes converge to identical shading before the detailed grid ends.
+for(const mat of [wall,roof,skyline.material]){
+ const original=mat.onBeforeCompile
+ mat.onBeforeCompile=function(s,renderer){
+  original.call(this,s,renderer)
+  s.vertexShader='varying vec3 cityView,cityFace;\n'+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+   cityView=mvPosition.xyz;cityFace=normal;`)
+  s.fragmentShader='varying vec3 cityView,cityFace;\n'+s.fragmentShader.replace('#include <fog_fragment>',`
+   float cityRange=length(cityView);
+   float facadeLight=.5+.22*cityFace.x+.14*cityFace.z-.33*cityFace.y;
+   vec3 mass=mix(vec3(.017,.024,.037),vec3(.061,.073,.089),facadeLight);
+   vec3 detail=mix(gl_FragColor.rgb,mass,smoothstep(355.,535.,cityRange));
+   float mist=1.-exp(-.00162*cityRange);
+   vec3 haze=mix(vec3(.039,.061,.092),vec3(.067,.086,.113),smoothstep(460.,1850.,cityRange));
+   gl_FragColor.rgb=mix(detail,haze,mist);
+   if(cityRange>1550.){
+    float grainFade=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    if(grainFade<smoothstep(1550.,2090.,cityRange))discard;
+   }`)
  }
- for(const a of zones)a.needsUpdate=true
- finish(ribs);finish(towers);finish(trim)
+}
+// Narrow parapets dissolve before the full-detail grid ends.
+trim.material.onBeforeCompile=s=>{
+ s.vertexShader='varying vec3 trimView;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ntrimView=mvPosition.xyz;')
+ s.fragmentShader='varying vec3 trimView;\n'+s.fragmentShader.replace('#include <fog_fragment>',`
+  float rangeTrim=length(trimView);
+  if(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))<smoothstep(350.,530.,rangeTrim))discard;
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.039,.061,.092),1.-exp(-.00162*rangeTrim));`)
+}
+let horizonCache=new Map(),horizonCell=''
+function extendCity(i,j){
+ const key=i+','+j
+ if(horizonCell===key)return
+ horizonCell=key
+ const next=new Map()
+ skyline.count=0
+ for(let dx=-42;dx<=42;dx++)for(let dz=-42;dz<=9;dz++){
+  if(dx*dx+dz*dz>42*42||(Math.abs(dx)<=12&&Math.abs(dz)<=17))continue
+  const x=i+dx,z=j+dz,id=x+','+z
+  if(dead.has(id))continue
+  let data=horizonCache.get(id)
+  if(!data){
+   const b=building(x,z)
+   data=[]
+   if(b.h>0){
+    data.push(b.x,b.h/2,b.z,b.w,b.h,b.d)
+    if(b.h>deckY+2)buildMasses(b,null,data)
+   }
+  }
+  next.set(id,data)
+  if(data.length&&data[2]-data[5]*.5>front+195)continue
+  for(let n=0;n<data.length;n+=6)put(skyline,data[n],data[n+1],data[n+2],data[n+3],data[n+4],data[n+5])
+ }
+ horizonCache=next
+ finish(skyline)
 }
 function city(){
  let i=Math.round(p.x/55),j=Math.round(p.z/55),id=i+','+j+','+Math.floor(p.y/22)
  if(cell===id)return
- cell=id;blocks=[]
+ cell=id;blocks=[];extendCity(i,j)
  for(let a=-12;a<=12;a++)for(let b=-17;b<=17;b++)blocks.push(building(i+a,j+b))
  ground.position.set(i*55,0,j*55);rebuild()
 }
@@ -2440,6 +2504,7 @@ function reset(){
  playingThunder?.stop();nextBolt=4+Math.random()*5;boltAt=-10;thunderAt=Infinity;stormDistance=1
  jumpsLeft=2
  coasting=false
+ horizonCell='';horizonCache.clear()
  remnants.clear();exposed.clear();drops.length=0;grappleSigns.clear()
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
@@ -3337,7 +3402,7 @@ const flowVars={
  center:{value:new T.Vector2()},reflection:{value:mirrorRT.texture},refVP:{value:new T.Matrix4()}
 }
 // Road in the distance continues beyond the individual breakable blocks.
-const distantRoad=obj(new T.PlaneGeometry(1900,1900),new T.ShaderMaterial({
+const distantRoad=obj(new T.PlaneGeometry(5100,5100),new T.ShaderMaterial({
  polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4,
  vertexShader:`varying vec2 lane;void main(){vec4 q=modelMatrix*vec4(position,1.);lane=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
  fragmentShader:`varying vec2 lane;void main(){
@@ -3350,7 +3415,7 @@ const distantRoad=obj(new T.PlaneGeometry(1900,1900),new T.ShaderMaterial({
  vec2 line=1.-smoothstep(vec2(0.),fw*1.5,vec2(.5)-tiling);
  float seam=max(line.x,line.y)*smoothstep(.35,.05,max(fw.x,fw.y));
  vec3 base=vec3(.026,.036,.057)*(1.-seam*.53);
- gl_FragColor=vec4(mix(base,vec3(.041,.082,.154),fade),1.);
+ gl_FragColor=vec4(mix(mix(base,vec3(.041,.082,.154),fade),vec3(.067,.086,.113),smoothstep(650.,1750.,length(r))),1.);
  }`
 }))
 distantRoad.rotation.x=-Math.PI/2
