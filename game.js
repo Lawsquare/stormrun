@@ -1,4 +1,4 @@
-const APP_VERSION='v1.18'
+const APP_VERSION='v1.19'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2547,7 +2547,7 @@ function checkFlood(){
  // Use simulation time so pausing never consumes the escape window.
  if(hook||p.y>waterHeight(p)+.7){wetSince=null;return}
  if(wetSince===null)wetSince=age
- if(age>wetSince+2)panel('lost')
+ if(age>wetSince+1.3)panel('lost')
 }
 reset()
 function fire(){
@@ -3054,7 +3054,7 @@ function draw(t){
  cable(t)
  drawProximity()
  if(wetSince!==null){
-  const rem=T.MathUtils.clamp(1-(age-wetSince)/2,0,1)
+  const rem=T.MathUtils.clamp(1-(age-wetSince)/1.3,0,1)
   const bw=84,bh=3,bx=Math.round(W/2-bw/2),by=Math.round(H/2+28)
   g.fillStyle='rgba(0,0,0,.45)';g.fillRect(bx,by,bw,bh)
   const r=Math.round(220+35*(1-rem)),gr=Math.round(245*rem*rem),bl=Math.round(255*rem*rem*rem)
