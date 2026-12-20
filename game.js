@@ -1,4 +1,4 @@
-const APP_VERSION='v1.39'
+const APP_VERSION='v1.40'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -4003,6 +4003,9 @@ var updateBoardLang,onBoardPanel,resetBoardRun
    values[0].textContent=totals.deaths.toLocaleString(locale)
    values[1].textContent=(totals.meters/1000).toLocaleString(locale,{maximumFractionDigits:2})
    stats.querySelector('i').textContent=zh?'次':''
+   const note=stats.querySelector('.baseline'),base=totals.baseline
+   note.hidden=!base
+   if(base)note.textContent=zh?'含历史上榜 '+base.runs+' 局，死亡数另含初始值 '+base.initialDeaths+' 次':'Includes '+base.runs+' past runs and '+base.initialDeaths+' extra starting deaths'
   }
   const codes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CP CR CU CV CW CX CY CZ DE DG DJ DK DM DO DZ EC EE EG EH ER ES ET EU FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU IC ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PC PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM UN US UY UZ VA VC VE VG VI VN VU WF WS XK XX YE YT ZA ZM ZW'.split(' ')
   function flag(region){

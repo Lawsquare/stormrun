@@ -8,8 +8,12 @@ export async function ready(db){
  ].join(';\n')).catch(e=>{setup=null;throw e})
  await setup
 }
+// Freeze the five pre-v1.38 all-time records. A later personal best is already in visits.
+const legacyRuns=[37784,7801,4896,4202,3684]
+const baseline={runs:legacyRuns.length,meters:legacyRuns.reduce((sum,n)=>sum+n,0),initialDeaths:100}
 export async function totals(db){
- return db.prepare("SELECT COALESCE(SUM(deaths),0) deaths,COALESCE(SUM(meters),0) meters FROM visits").first()
+ const actual=await db.prepare("SELECT COALESCE(SUM(deaths),0) deaths,COALESCE(SUM(meters),0) meters FROM visits").first()
+ return {deaths:actual.deaths+baseline.runs+baseline.initialDeaths,meters:actual.meters+baseline.meters,baseline}
 }
 export async function report(db,now){
  await ready(db)

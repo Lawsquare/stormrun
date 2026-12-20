@@ -8,6 +8,7 @@
 <p id="statusText" role="status"></p>
 <main hidden><nav><a href="/advertise.html?admin">广告审核</a><button id="logout">退出后台</button></nav>
 <h2>今日 · UTC</h2><section></section>
+<p id="baseline"></p>
 <p>在线为最近 65 秒内前台活跃的浏览器，包含菜单。访客按浏览器去重。时长仅计游戏进行时间。</p>
 <h2>近 14 天</h2><div id="days"></div>
 <p id="retention"></p><h2>广告轮播 · 历史累计</h2><div id="ads"></div>
@@ -27,6 +28,10 @@ function table(id,labels,rows){
 const km=m=>(m/1000).toLocaleString('zh-CN',{maximumFractionDigits:2})
 const avg=d=>d.players?Math.round(d.seconds/d.players)+' 秒':'—'
 function render(d){
+ if(d.baseline){
+  const b=d.baseline
+  $('#baseline').textContent='累计值含旧总榜 '+b.runs+' 局（'+(b.meters/1000)+' 公里），死亡数另含手动初始值 '+b.initialDeaths+' 次。上线后实测死亡 '+(d.deaths-b.runs-b.initialDeaths)+' 次，逃亡 '+km(d.meters-b.meters)+' 公里。每日数据不含补记。'
+ }
  const today=d.days.find(r=>r.day===d.today)||{}
  $('section').replaceChildren()
  for(const [label,value] of [['实时在线',d.live],['访问次数',today.pv],['独立访客',today.uv],['开局',today.runs],['玩家人均时长',avg(today)],['累计死亡',d.deaths],['累计公里',km(d.meters)]]){
