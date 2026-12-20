@@ -1,4 +1,4 @@
-const APP_VERSION='v1.38'
+const APP_VERSION='v1.39'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3072,7 +3072,7 @@ const I18N={
   washed:'被冲走',
   swallowed:'被吞噬',
   crushed:'被碾碎',
-  score:(m,t)=>'飞行里程 '+m+' 米　/　生存 '+t,
+  score:(m,t)=>'你的本局成绩 · '+m.toLocaleString()+' 米 / 生存 '+t,
   works:[
    ['烟花大战','烟花塔防 · 免费游玩'],
    ['烛光迷局：悲鸣','黑白手绘克苏鲁解谜'],
@@ -3093,7 +3093,7 @@ const I18N={
   washed:'SWEPT AWAY',
   swallowed:'SWALLOWED',
   crushed:'CRUSHED',
-  score:(m,t)=>'FLIGHT '+m+' M　/　SURVIVED '+t,
+  score:(m,t)=>'YOUR RUN · '+m.toLocaleString()+' M / '+t,
   works:[
    ['Firework War','Free on Steam · Firework Tower Defense'],
    ['Candlelight: Lament','Steam · Lovecraftian Hand-Drawn Mystery'],
@@ -3995,12 +3995,14 @@ var updateBoardLang,onBoardPanel,resetBoardRun
   function showTotals(){
    if(!totals||(!totals.deaths&&!totals.meters))return
    stats.hidden=false
-   stats.replaceChildren()
-   for(const [label,value] of [[lang==='zh'?'累计死亡':'Deaths',totals.deaths],[lang==='zh'?'逃亡里程':'Distance',(totals.meters/1000).toLocaleString(undefined,{maximumFractionDigits:2})+' km']]){
-    const el=document.createElement('span'),num=document.createElement('b')
-    num.textContent=value.toLocaleString()
-    el.append(label+' ',num);stats.append(el)
-   }
+   const zh=lang==='zh',locale=zh?'zh-CN':'en-US'
+   stats.querySelector('h2 span').textContent=zh?'全球玩家累计数据':'ALL PLAYERS · WORLDWIDE'
+   const labels=stats.querySelectorAll('label'),values=stats.querySelectorAll('b')
+   labels[0].textContent=zh?'死亡总次数':'TOTAL DEATHS'
+   labels[1].textContent=zh?'逃亡总里程':'TOTAL DISTANCE'
+   values[0].textContent=totals.deaths.toLocaleString(locale)
+   values[1].textContent=(totals.meters/1000).toLocaleString(locale,{maximumFractionDigits:2})
+   stats.querySelector('i').textContent=zh?'次':''
   }
   const codes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CP CR CU CV CW CX CY CZ DE DG DJ DK DM DO DZ EC EE EG EH ER ES ET EU FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU IC ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PC PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM UN US UY UZ VA VC VE VG VI VN VU WF WS XK XX YE YT ZA ZM ZW'.split(' ')
   function flag(region){
