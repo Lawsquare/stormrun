@@ -1,4 +1,4 @@
-const APP_VERSION='v1.36'
+const APP_VERSION='v1.37'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -2268,89 +2268,109 @@ function makeCrawler(){
 }
 let tentacleGap=Infinity
 const crawler=makeCrawler()
-// Venom-inspired living symbiote horde boiling out of the deep tsunami wave:
-// Procedural gyroid/sinew GLSL shader (glossy black liquid tar + stretched pale-sinew & arterial fibers + lightning-reactive wet coat),
-// razor-tapered whip tips, hungry player-tracking lean, and multi-tendril mid-flight snatch!
+// A single dynamic surface batch for the brine colony: mantle, forks and webbing.
 const seaTentacles=(()=>{
- const segGeo=new T.CylinderGeometry(.56,1.0,1.12,10,4,false)
- const uTime={value:0},uFogColor={value:S.fog.color},uFogDensity={value:S.fog.density},uFlash={value:0}
- const venomMat=new T.ShaderMaterial({
-  side:T.DoubleSide,
-  uniforms:{uTime,uFogColor,uFogDensity,uFlash},
-  vertexShader:`
-   varying vec3 vN,vW,vL;
-   varying vec2 vUv;
-   uniform float uTime;
+ const MAX_W=24,N=32,F=16,TAU=2*Math.PI
+ const clock={value:0},flash={value:0}
+ const skin=new T.ShaderMaterial({
+  side:T.DoubleSide,uniforms:{clock,flash},
+  vertexShader:`varying vec3 world,norm;varying vec2 flow;
    void main(){
-    vUv=uv;
-    vL=position;
-    float a=atan(position.z,position.x);
-    // Longitudinal crawling symbiote muscle ridges + sinew bulges
-    float ridge=sin(a*6.0+uv.y*9.0-uTime*5.2)*0.11+cos(a*11.0-uv.y*14.0+uTime*3.8)*0.06;
-    float crawl=sin(uv.y*18.0-uTime*7.5+a*2.0)*0.05;
-    vec3 pos=position+normal*(ridge+crawl);
-    vec4 wp=modelMatrix*instanceMatrix*vec4(pos,1.0);
-    vW=wp.xyz;
-    vN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*(normal+vec3(cos(a*6.0)*0.18,0.0,sin(a*6.0)*0.18)));
-    gl_Position=projectionMatrix*viewMatrix*wp;
+    world=position;norm=normal;flow=uv;
+    gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
    }`,
-  fragmentShader:`
-   varying vec3 vN,vW,vL;
-   varying vec2 vUv;
-   uniform float uTime;
-   uniform vec3 uFogColor;
-   uniform float uFogDensity;
-   uniform float uFlash;
-   // Fast 3D procedural gyroid-like fibrous symbiote field
-   float gyroid(vec3 p){return dot(sin(p),cos(p.yzx));}
+  fragmentShader:`varying vec3 world,norm;varying vec2 flow;
+   uniform float clock,flash;
    void main(){
-    vec3 N=normalize(gl_FrontFacing?vN:-vN);
-    vec3 V=normalize(cameraPosition-vW);
-    float a=atan(vL.z,vL.x);
-    // Stretched longitudinal Venom fibers warped by 3D domain flow
-    vec3 q=vec3(a*2.4,vW.y*0.14-uTime*1.35,vW.x*0.07+vW.z*0.07);
-    float g1=gyroid(q*2.2);
-    float g2=gyroid(q*4.8+vec3(g1*1.4,-uTime*0.8,g1));
-    float fiber=abs(sin(a*9.0+g1*3.2+vW.y*0.22));
-    float tendon=smoothstep(0.68,0.97,fiber);
-    // Iconic thin stretched Venom pale-sinew webbing + deep arterial blood veins
-    float web=smoothstep(0.86,0.995,abs(g2)*0.6+fiber*0.55);
-    float vein=smoothstep(0.76,0.98,sin(a*5.0+g1*2.6-uTime*2.6));
-    // Pitch-black liquid obsidian tar base
-    vec3 tar=vec3(0.005,0.005,0.008);
-    vec3 muscle=vec3(0.075,0.009,0.018);
-    vec3 blood=vec3(0.32,0.016,0.036);
-    vec3 sinew=vec3(0.46,0.56,0.64);
-    vec3 col=mix(tar,muscle,tendon*0.75);
-    col=mix(col,blood,vein*0.72);
-    col=mix(col,sinew,web*0.36);
-    // Perturb normal by fiber field for wet slimy micro-reflections
-    vec3 Np=normalize(N+vec3(g1,g2*0.5,-g1)*0.22);
-    vec3 L=normalize(vec3(0.32,0.88,0.36));
-    vec3 H=normalize(L+V);
-    float ndl=max(dot(Np,L),0.0);
-    // Dual-lobe liquid Venom clearcoat: razor-sharp wet highlight + broad oily sheen
-    float sharpSpec=pow(max(dot(Np,H),0.0),128.0)*(1.1+uFlash*1.6);
-    float oilCoat=pow(max(dot(Np,H),0.0),20.0)*(0.22+0.25*tendon+uFlash*0.35);
-    float fres=pow(1.0-max(dot(Np,V),0.0),3.8);
-    col*=0.32+0.68*ndl;
-    col+=vec3(0.72,0.86,0.96)*sharpSpec*0.95;
-    col+=vec3(0.28,0.36,0.44)*oilCoat;
-    col+=mix(vec3(0.22,0.04,0.08),vec3(0.58,0.78,0.92),web)*fres*(0.65+uFlash*0.7);
-    // Keep ominous dark silhouette through storm fog
-    float d=length(cameraPosition-vW);
-    float fog=(1.0-exp(-uFogDensity*uFogDensity*d*d))*0.38;
-    col=mix(col,uFogColor*0.42,clamp(fog,0.0,0.52));
-    gl_FragColor=vec4(col,1.0);
+    vec3 V=normalize(cameraPosition-world);
+    float d=length(cameraPosition-world);
+    vec3 N=normalize(norm);
+    if(dot(N,V)<0.)N=-N;
+    float t=flow.y, a=flow.x*6.283185;
+    float fold=sin(a*3.+t*6.-clock*.87)+.5*sin(a*5.-t*13.+clock);
+    float fiber=sin(9.*a+2.1*fold+t*17.-clock*1.6);
+    float wet=sin(t*17.-clock*2.2+fold);
+    N=normalize(N+vec3(.036*fold,.017*fiber,.033*wet)* (1.-smoothstep(50.,260.,d)));
+    float edge=pow(1.-abs(dot(N,V)),3.);
+    vec3 R=reflect(-V,N);
+    // Broad storm sky reflection and a broken narrow strip of light on the oil film.
+    float broad=smoothstep(.03,.98,R.y+.12*fold);
+    float strip=exp(-abs(R.y-.38-.1*R.x-.074*fold-.014*fiber)*31.);
+    float seam=pow(max(0.,fiber),8.)*smoothstep(.25,1.,wet)*(.5+.5*sin(a*2.+t*8.));
+    vec3 col=vec3(.002,.003,.005)+vec3(.068,.003,.004)*seam;
+    col+=vec3(.048,.071,.10)*(broad*broad*.78+edge*.58);
+    col+=vec3(.23,.31,.37)*strip*(.56+.38*wet+.34*edge);
+    col+=vec3(.19,.27,.38)*flash*(.12+broad+strip);
+    col=mix(col,vec3(.039,.061,.092),1.-exp(-.00136*d));
+    gl_FragColor=vec4(col,1.);
    }`
  })
- const MAX_W=56,N=14,SUB_N=7
- const MAX_INST=MAX_W*(N+SUB_N*2)
- const segs=new T.InstancedMesh(segGeo,venomMat,MAX_INST)
- segs.frustumCulled=false;segs.count=0
- S.add(segs)
- const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V(),tmpTip=V(),spPrev=V(),spCur=V()
- let pullCd=0,grab=null
+ const geo=new T.BufferGeometry(),indices=[],uvs=[]
+ function grid(rows,cols,start,span){
+  const base=uvs.length/2
+  for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+   uvs.push(j/cols,start+span*i/rows)
+   if(i&&j){
+    const k=base+i*(cols+1)+j
+    indices.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1)
+   }
+  }
+ }
+ for(let i=0;i<MAX_W;i++){
+  grid(N,14,0,1)
+  for(let j=0;j<2;j++){grid(F,9,.34,.66);grid(8,4,.34,.31);grid(10,5,0,1)}
+  grid(12,10,0,1)
+ }
+ const attribute=()=>new T.BufferAttribute(new Float32Array(uvs.length/2*3),3).setUsage(T.DynamicDrawUsage)
+ const pos=attribute(),norm=attribute()
+ geo.setIndex(indices);geo.setAttribute('position',pos);geo.setAttribute('normal',norm)
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+ const colony=new T.Mesh(geo,skin)
+ colony.frustumCulled=false;S.add(colony)
+ const list=[],spine=Array.from({length:N+1},()=>V()),branch=Array.from({length:F+1},()=>V())
+ const thread=Array.from({length:11},()=>V()),rootLink=Array.from({length:13},()=>V())
+ const tangent=V(),side=V(),normal=V(),other=V(),tip=V(),delta=V(),across=V(),point=V()
+ const smooth=x=>T.MathUtils.smoothstep(x,0,1)
+ let cursor=0,grab=null,pullCd=0
+ function vertex(pt,n){
+  pos.setXYZ(cursor,pt.x,pt.y,pt.z);norm.setXYZ(cursor++,n.x,n.y,n.z)
+ }
+ // Transport a single frame down the curve so neighbouring rings share their edges.
+ function tubeSkin(path,sides,radius,phase,axis,link=false){
+  const end=path.length-1
+  side.set(Math.cos(axis),0,Math.sin(axis))
+  for(let i=0;i<=end;i++){
+   const f=i/end
+   tangent.subVectors(path[Math.min(end,i+1)],path[Math.max(0,i-1)]).normalize()
+   side.addScaledVector(tangent,-side.dot(tangent))
+   if(side.lengthSq()<.0001)side.set(0,1,0).cross(tangent)
+   side.normalize();other.crossVectors(tangent,side)
+   const swell=1+.13*Math.sin(f*12-phase)+.07*Math.sin(f*20+phase*.7)
+   const r=radius*swell*(link?1-.61*Math.sin(Math.PI*f):Math.pow(1-f,1.03)*(1-.3*smooth(f*4)))+.018
+   for(let j=0;j<=sides;j++){
+    const a=TAU*j/sides,flute=Math.sin(3*a+f*5-phase*.55)
+    normal.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other,Math.sin(a))
+    point.copy(path[i]).addScaledVector(normal,r*(1+.115*flute+.05*Math.sin(5*a-f*9+phase)))
+    normal.addScaledVector(tangent,.1).normalize()
+    vertex(point,normal)
+   }
+  }
+ }
+ function membrane(start,sag){
+  for(let i=0;i<=8;i++){
+   const a=spine[start+i],b=branch[i]
+   across.subVectors(b,a)
+   tangent.subVectors(spine[start+i+1],spine[start+i-1])
+   normal.crossVectors(tangent,across).normalize()
+   if(normal.lengthSq()<.01)normal.set(0,1,0)
+   for(let j=0;j<=4;j++){
+    const u=j/4
+    point.copy(a).lerp(b,u)
+    point.y-=4*u*(1-u)*sag*Math.pow(i/8,3)
+    vertex(point,normal)
+   }
+  }
+ }
  function placeWorm(w){
   for(let tries=0;tries<18;tries++){
    const z=front-80+Math.random()*145
@@ -2359,13 +2379,14 @@ const seaTentacles=(()=>{
    const wy=waterHeight({x,z})
    if(wy<deckY+20)continue
    let crowded=false
-   for(const o of list)if(o!==w&&o.active&&Math.hypot(o.x-x,o.z-z)<13){crowded=true;break}
+   for(const o of list)if(o!==w&&o.active&&Math.hypot(o.x-x,o.z-z)<31){crowded=true;break}
    if(crowded)continue
    w.x=x;w.z=z;w.active=true
-   w.rad=5.4+Math.random()*4.6
-   w.breach=26+Math.random()*46
+   w.rad=10+Math.random()*7
+   w.breach=48+Math.random()*48
    w.arch=(Math.random()-.5)*54;w.archZ=(Math.random()-.5)*48
-   w.phase=Math.random()*6.283;w.freq=2.5+Math.random()*1.7
+   w.phase=Math.random()*6.283;w.freq=1.02+Math.random()*.68
+   w.wy=wy;w.born=age<.01?-2:age;w.released=-10;w.recoil=V();w.momentum=V();w.lastTip=V(x,wy,z)
    return true
   }
   w.active=false;return false
@@ -2373,137 +2394,123 @@ const seaTentacles=(()=>{
  function reset(){
   list.length=0;pullCd=0;grab=null
   for(let i=0;i<MAX_W;i++){
-   const w={x:0,z:0,active:false,rad:6.8,breach:40,arch:0,archZ:0,phase:i*.61,freq:2.9,wy:deckY+30}
-   placeWorm(w)
-   list.push(w)
+   const w={active:false}
+   placeWorm(w);list.push(w)
   }
  }
- function cancelPull(){
-  if(grab&&grab.phase==='drag')grab=null
+ function release(){
+  for(const w of grab.worms){
+   w.released=age;w.recoil.copy(w.lastTip)
+   w.momentum.copy(grab.target).sub(w).setY(0).clampLength(0,14)
+  }
+  grab=null
  }
+ function cancelPull(){if(grab?.phase==='drag')release()}
  function tick(dt){
   for(const w of list){
-   if(!w.active||w.z>front+105||w.z<front-125){
-    if(!grab||!grab.worms.includes(w))placeWorm(w)
-    continue
-   }
-   const wy=waterHeight(w)
-   w.wy=wy
-   if(wy<deckY+16&&(!grab||!grab.worms.includes(w))){w.active=false;continue}
-   // Multi-tendril Venom snatch: up to 3 nearby tendrils lash out together even while flying!
-   if(!grab&&age>=pullCd&&waterHeight(p)>=deckY+14){
-    const hd=Math.hypot(p.x-w.x,p.z-w.z)
-    if(hd<46&&p.y<=wy+w.breach+20&&p.y>=deckY){
-     const worms=[w]
-     for(const o of list){
-      if(o!==w&&o.active&&worms.length<3&&Math.hypot(o.x-p.x,o.z-p.z)<78)worms.push(o)
-     }
-     grab={worms,start:age,lunge:.11,drag:.42,phase:'lunge',rem:18,latched:false}
-     pullCd=age+5.2
-     sfx?.grab(false)
-    }
+   if(grab?.worms.includes(w))continue
+   if(!w.active||w.z>front+105||w.z<front-125){placeWorm(w);continue}
+   w.wy=waterHeight(w)
+   if(w.wy<deckY+16){w.active=false;continue}
+   if(!grab&&age>=pullCd&&age-w.born>.6&&waterHeight(p)>=deckY+14&&
+      Math.hypot(p.x-w.x,p.z-w.z)<46&&p.y<=w.wy+w.breach+20&&p.y>=deckY){
+    const worms=[w]
+    for(const o of list)if(o!==w&&o.active&&worms.length<3&&Math.hypot(o.x-p.x,o.z-p.z)<78)worms.push(o)
+    grab={worms,start:age,target:p.clone(),wind:.29,lunge:.46,drag:.42,phase:'wind',rem:18}
+    pullCd=age+5.2;sfx?.grab(false)
    }
   }
-  if(grab){
-   if(mode!=='play'||crawler.captive){grab=null;return}
-   const t=age-grab.start
-   if(t<grab.lunge){
-    grab.phase='lunge'
-   }else if(t<grab.lunge+grab.drag){
-    if(!grab.latched){
-     grab.latched=true;grab.phase='drag'
-     if(hook?.hit)releaseGrip()
-     hitAt=age
-     vel.y=Math.min(vel.y,-48)
-     sfx?.grab(true)
-    }
-    const stepDown=Math.min(grab.rem,(18/grab.drag)*dt)
-    p.y=Math.max(deckY+1.8,p.y-stepDown)
-    vel.y=Math.min(vel.y,-42)
-    grab.rem-=stepDown
-   }else{
-    grab=null
-   }
+  if(!grab)return
+  if(mode!=='play'||crawler.captive){release();return}
+  const t=age-grab.start
+  if(t<grab.wind){grab.target.copy(p);return}
+  if(t<grab.lunge){grab.phase='lunge';return}
+  if(grab.phase!=='drag'){
+   if(grab.target.distanceTo(p)>18){release();return}
+   grab.phase='drag'
+   if(hook?.hit)releaseGrip()
+   hitAt=age;vel.y=Math.min(vel.y,-48);sfx?.grab(true)
   }
+  if(t>=grab.lunge+grab.drag){release();return}
+  const down=Math.min(grab.rem,18*dt/grab.drag)
+  p.y=Math.max(deckY+1.8,p.y-down)
+  vel.y=Math.min(vel.y,-42);grab.rem-=down
  }
  function render(){
-  uTime.value=time.value
-  uFlash.value=strikeLight.value
-  let si=0
+  clock.value=age;flash.value=strikeLight.value;cursor=0
   for(const w of list){
    if(!w.active)continue
-   const wy=w.wy??waterHeight(w),baseY=deckY-10
-   const isGrab=grab&&grab.worms.includes(w)
-   // Hungry predator lean: nearby tentacles bend & reach toward the player even before snatching!
-   const distP=Math.hypot(p.x-w.x,p.z-w.z)
-   const lean=isGrab?0:T.MathUtils.clamp(1-distP/135,0,1)*.42
-   const idleTopX=T.MathUtils.lerp(w.x+Math.sin(age*w.freq+w.phase+4.8)*18+w.arch*.45,p.x,lean)
-   const idleTopY=T.MathUtils.lerp(wy+w.breach,Math.min(wy+w.breach+18,p.y+4),lean)
-   const idleTopZ=T.MathUtils.lerp(w.z+Math.cos(age*w.freq*.85+w.phase+4.3)*18+w.archZ*.45,p.z,lean)
+   const isGrab=grab?.worms.includes(w),phase=age*w.freq+w.phase
+   const growth=smooth((age-w.born)/.85)*smooth((w.wy-deckY-16)/9)
+   const axis=w.phase+.42*Math.sin(phase*.51),x=Math.cos(axis),z=Math.sin(axis)
+   const r=w.rad*(.72+.28*growth),base=w.wy-r*1.35
+   const lean=.38*smooth(1-Math.hypot(w.x-p.x,w.z-p.z)/145)
+   const t=isGrab?age-grab.start:0
+   const lash=isGrab?smooth((t-grab.wind)/(grab.lunge-grab.wind)):0
+   const coil=isGrab?smooth(t/grab.wind)*(1-lash):0
+   const recover=smooth((age-w.released)/.85)
+   const pulse=Math.sin(phase*.85)*.13+Math.sin(phase*.37)*.11
+   tip.set(w.x+w.arch+12*Math.sin(phase),w.wy+w.breach*(.82+pulse),w.z+w.archZ+14*Math.cos(phase*.79))
+   tip.x+=(p.x-tip.x)*lean;tip.z+=(p.z-tip.z)*lean
+   tip.y-=coil*18
    if(isGrab){
-    const t=age-grab.start
-    const u=t<grab.lunge?T.MathUtils.clamp(t/grab.lunge,0,1):1
-    const e=u*u*(3-2*u)
-    tmpTip.set(
-     T.MathUtils.lerp(idleTopX,p.x,e),
-     T.MathUtils.lerp(idleTopY,p.y-1.0,e),
-     T.MathUtils.lerp(idleTopZ,p.z,e)
-    )
-   }else{
-    tmpTip.set(idleTopX,idleTopY,idleTopZ)
+    delta.set(w.x-grab.target.x,0,w.z-grab.target.z).normalize()
+    tip.addScaledVector(delta,coil*13)
+    tip.lerp(grab.phase==='drag'?p:grab.target,lash)
+    tip.y-=lash*1.5
+   }else if(recover<1){
+    tip.lerp(w.recoil,1-recover).addScaledVector(w.momentum,Math.sin(6*recover)*(1-recover))
+    tip.y-=17*Math.sin(Math.PI*recover)
    }
-   prev.set(w.x,baseY,w.z)
-   for(let j=1;j<=N;j++){
-    const f=j/N,sw=Math.sin(f*Math.PI)
-    const writheScale=isGrab?(.32+.68*(1-f)):1
-    const curl=f>.64?(f-.64)*38*Math.sin(age*w.freq*1.8+w.phase+f*11):0
-    const wx=Math.sin(age*w.freq+w.phase+f*5.4)*14*sw*writheScale+w.arch*sw*(isGrab?.28:1)+curl*(isGrab?.1:1)
-    const wz=Math.cos(age*w.freq*.85+w.phase+f*4.8)*14*sw*writheScale+w.archZ*sw*(isGrab?.28:1)
-    const archY=isGrab?Math.sin(f*Math.PI)*13:0
-    cur.set(
-     T.MathUtils.lerp(w.x,tmpTip.x,f)+wx,
-     T.MathUtils.lerp(baseY,tmpTip.y,f)+archY,
-     T.MathUtils.lerp(w.z,tmpTip.z,f)+wz
-    )
-    dir.subVectors(cur,prev)
-    const len=dir.length()
-    if(len>.01&&si<MAX_INST){
-     mid.addVectors(prev,cur).multiplyScalar(.5)
-     q.setFromUnitVectors(up,dir.divideScalar(len))
-     const pulse=1+.15*Math.sin(age*6.0-f*11+w.phase)
-     const rad=Math.max(.14,w.rad*Math.pow(1-f*.96,1.45)*pulse)
-     mat.compose(mid,q,sc.set(rad,len*1.2,rad))
-     segs.setMatrixAt(si++,mat)
+   tip.y=base+(tip.y-base)*growth
+   w.lastTip.copy(tip)
+   const bend=(1-.79*(isGrab?lash:1-recover))*(1+coil*.6)*growth
+   for(let i=0;i<=N;i++){
+    const f=i/N,arc=Math.sin(Math.PI*f)*bend
+    const bow=arc*(14+7*Math.sin(phase-f*4)),curl=arc*(9*Math.cos(f*6-phase*.86)+6*Math.sin(f*10-phase))
+    spine[i].set(w.x+(tip.x-w.x)*f+x*bow-z*curl,
+     base+(tip.y-base)*f+arc*(7+9*smooth((f-.6)*3))+lash*13*Math.sin(Math.PI*f),
+     w.z+(tip.z-w.z)*f+z*bow+x*curl)
+   }
+   tubeSkin(spine,14,r*(1+.17*coil),phase,axis)
+   for(let j=0;j<2;j++){
+    const start=j?14:8,sign=j?1:-1,spread=(j?14:23)*(1-.66*lash)*growth
+    for(let i=0;i<=F;i++){
+     const f=i/F,index=start+i
+     const reach=sign*spread*smooth(f*1.65)*(.93+.27*Math.sin(phase+f*4+j))
+     const twist=spread*.52*Math.sin(phase*1.25-f*5)*f
+     branch[i].copy(spine[index])
+     branch[i].x+=x*twist-z*reach;branch[i].z+=z*twist+x*reach
+     branch[i].y+=growth*f*(8*Math.sin(phase*.85+j+f*3)+5)
     }
-    prev.copy(cur)
-   }
-   // 2 whipping Venom symbiote fibrous tendrils peeling off & spiraling around each main body
-   for(let s=0;s<2;s++){
-    const sa=s*Math.PI+w.phase
-    spPrev.set(w.x+Math.cos(sa)*w.rad*.95,baseY+(tmpTip.y-baseY)*.16,w.z+Math.sin(sa)*w.rad*.95)
-    for(let j=1;j<=SUB_N;j++){
-     const f=.16+(j/SUB_N)*.78,sw=Math.sin(f*Math.PI)
-     const ang=sa+f*13+age*(3.6+s*.9)
-     const off=w.rad*(1-f*.58)*(1.4+.85*Math.sin(f*6.28+age*3.8))
-     const cx2=T.MathUtils.lerp(w.x,tmpTip.x,f)+Math.sin(age*w.freq+w.phase+f*5.4)*14*sw*(isGrab?.38:1)+Math.cos(ang)*off
-     const cy2=T.MathUtils.lerp(baseY,tmpTip.y,f)+(isGrab?Math.sin(f*Math.PI)*13:0)
-     const cz2=T.MathUtils.lerp(w.z,tmpTip.z,f)+Math.cos(age*w.freq*.85+w.phase+f*4.8)*14*sw*(isGrab?.38:1)+Math.sin(ang)*off
-     spCur.set(cx2,cy2,cz2)
-     dir.subVectors(spCur,spPrev)
-     const len=dir.length()
-     if(len>.01&&si<MAX_INST){
-      mid.addVectors(spPrev,spCur).multiplyScalar(.5)
-      q.setFromUnitVectors(up,dir.divideScalar(len))
-      const sRad=Math.max(.10,w.rad*.25*Math.pow(1-(j/SUB_N)*.94,1.3))
-      mat.compose(mid,q,sc.set(sRad,len*1.24,sRad))
-      segs.setMatrixAt(si++,mat)
-     }
-     spPrev.copy(spCur)
+    tubeSkin(branch,9,r*(j?.28:.42),phase+j,axis)
+    membrane(start,spread*.51)
+    // A thin neck of fluid stretches below the separated fork.
+    for(let k=0;k<=10;k++){
+     const u=k/10
+     thread[k].copy(spine[start+12]).lerp(branch[13],u)
+     thread[k].y-=4*u*(1-u)*spread*(.34+.16*Math.sin(phase))
     }
+    tubeSkin(thread,5,r*(.045+.018*Math.sin(phase*1.4)),phase,axis,true)
    }
+   // Low, broad connections let neighbouring stalks share a heaving base.
+   let near=null,limit=84
+   for(const o of list){
+    if(!o.active||o.x<=w.x)continue
+    const gap=Math.hypot(w.x-o.x,w.z-o.z)
+    if(gap<limit){limit=gap;near=o}
+   }
+   const end=near||w,depth=near?Math.min(growth,smooth((age-end.born)/.85)):growth
+   for(let k=0;k<=12;k++){
+    const u=k/12,arch=Math.sin(Math.PI*u)
+    rootLink[k].set(w.x+(end.x-w.x)*u+(near?6*arch*x:24*u*x),
+     w.wy+(end.wy-w.wy)*u-5+(near?arch*(9+5*Math.sin(phase)): -20*u)-22*(1-depth),
+     w.z+(end.z-w.z)*u+(near?6*arch*z:24*u*z))
+   }
+   tubeSkin(rootLink,10,r*.87,phase,axis,true)
   }
-  segs.count=si
-  segs.instanceMatrix.needsUpdate=true
+  geo.setDrawRange(0,Math.round(cursor/(uvs.length/2)*indices.length))
+  pos.needsUpdate=norm.needsUpdate=true
  }
  const pullAlpha=()=>grab&&grab.phase==='drag'?Math.sin(T.MathUtils.clamp((age-grab.start-grab.lunge)/grab.drag,0,1)*Math.PI):0
  return {reset,tick,render,cancelPull,pullAlpha}
