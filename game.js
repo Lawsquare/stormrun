@@ -1,4 +1,4 @@
-const APP_VERSION='v1.22'
+const APP_VERSION='v1.23'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2219,50 +2219,66 @@ function makeCrawler(){
 }
 let tentacleGap=Infinity
 const crawler=makeCrawler()
-// Rare biological sea tentacles emerging from the waves: smooth 10m downward tug with generous cooldown & forgiving hitbox
+// Giant writhing earthworm-like abyssal tentacle swarms in deep floodwaters (>10m deep): punishes deep-sea cheesing with a smooth 10m downward tug
 const seaTentacles=(()=>{
- const segGeo=new T.CylinderGeometry(.72,1,1,10),nodeGeo=new T.SphereGeometry(1,8,6)
- const segMat=new T.MeshStandardMaterial({color:0x131924,roughness:.35,metalness:.18})
- const nodeMat=new T.MeshBasicMaterial({color:0x8a1d2a})
- const segs=new T.InstancedMesh(segGeo,segMat,120),nodes=new T.InstancedMesh(nodeGeo,nodeMat,96)
+ const segGeo=new T.CylinderGeometry(.82,1,1,10),ringGeo=new T.TorusGeometry(.96,.24,6,12)
+ const segMat=new T.MeshStandardMaterial({color:0x161922,roughness:.32,metalness:.14})
+ const ringMat=new T.MeshStandardMaterial({color:0x521722,roughness:.42,metalness:.08})
+ const segs=new T.InstancedMesh(segGeo,segMat,520),nodes=new T.InstancedMesh(ringGeo,ringMat,360)
  segs.frustumCulled=nodes.frustumCulled=false;segs.count=nodes.count=0
  S.add(segs,nodes)
- const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V()
- let nextRoll=6,pullCd=0,pull=null
- function reset(){list.length=0;nextRoll=6;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
+ const list=[],mat=new T.Matrix4(),q=new T.Quaternion(),rq=new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI*.5),sc=V(),up=V(0,1,0),dir=V(),mid=V(),prev=V(),cur=V()
+ let nextRoll=4,pullCd=0,pull=null
+ function reset(){list.length=0;nextRoll=4;pullCd=0;pull=null;segs.count=nodes.count=0;segs.instanceMatrix.needsUpdate=nodes.instanceMatrix.needsUpdate=true}
  function cancelPull(){pull=null}
- function spawnOne(){
+ function spawnSwarm(){
   if(list.length>=3)return
-  const z=p.z-55-Math.random()*155
-  const cx=corridorCenter(z)
-  const x=cx+(Math.random()-.5)*240
-  const wy=waterHeight({x,z})
-  if(wy<=deckY+2.5)return
-  for(const o of list)if(Math.hypot(o.x-x,o.z-z)<55)return
-  list.push({x,z,birth:age,rise:1.4,hold:7+Math.random()*4,sink:1.6,h:36+Math.random()*20,phase:Math.random()*6.28,used:false,tip:V(x,wy,z)})
+  // Search strictly for deep floodwater spots (waterDepth >= 10m) beside/behind or ahead in the flooded ocean
+  for(let tries=0;tries<8;tries++){
+   const z=p.z+70-Math.random()*280
+   const cx=corridorCenter(z)
+   const side=Math.random()<.5?-1:1
+   const x=cx+side*(75+Math.random()*175)
+   const wy=waterHeight({x,z})
+   if(wy<deckY+10)continue
+   let tooClose=false
+   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<95){tooClose=true;break}
+   if(tooClose)continue
+   const count=7+Math.floor(Math.random()*3),worms=[]
+   let maxH=0
+   for(let k=0;k<count;k++){
+    const ang=k/count*6.283+Math.random()*.5,dist=6+Math.random()*26
+    const h=46+Math.random()*40
+    if(h>maxH)maxH=h
+    worms.push({
+     ox:Math.cos(ang)*dist,oz:Math.sin(ang)*dist,
+     h,rad:4.2+Math.random()*2.6,
+     arch:(Math.random()-.5)*28,archZ:(Math.random()-.5)*28,
+     phase:Math.random()*6.283,freq:2.1+Math.random()*1.2
+    })
+   }
+   list.push({x,z,birth:age,rise:1.8,hold:9+Math.random()*5,sink:2.0,maxH,worms})
+   return
+  }
  }
  function tick(dt){
   if(age>=nextRoll){
-   nextRoll=age+1.8
-   if(Math.random()<.22)spawnOne()
+   nextRoll=age+1.6
+   if(Math.random()<.32)spawnSwarm()
   }
   for(let i=list.length-1;i>=0;i--){
    const o=list[i],t=age-o.birth,life=o.rise+o.hold+o.sink
-   if(t>=life||o.z>p.z+120||o.z<p.z-320){list.splice(i,1);continue}
+   if(t>=life||o.z>p.z+170||o.z<p.z-360){list.splice(i,1);continue}
    const wy=waterHeight(o)
    const ext=t<o.rise?t/o.rise:(t<o.rise+o.hold?1:1-(t-o.rise-o.hold)/o.sink)
    const e=ext*ext*(3-2*ext)
    o.wy=wy;o.ext=e
-   o.tip.set(o.x+Math.sin(age*2.1+o.phase)*6.5*e,wy+o.h*e,o.z+Math.cos(age*1.7+o.phase)*5.5*e)
-   // Forgiving proximity check: only tugs if player flies fairly close without an active grapple pull and off cooldown
-   if(!o.used&&!pull&&!hook?.hit&&age>=pullCd&&e>.55){
-    const hd=Math.hypot(p.x-o.tip.x,p.z-o.tip.z)
-    if(hd<13&&p.y>=wy-2&&p.y<=o.tip.y+4){
-     o.used=true
-     // Retreat underwater smoothly right after tugging
-     o.birth=Math.min(o.birth,age-o.rise-o.hold+.2)
+   // Forgiving punishment when player ventures into deep water near a writhing swarm (smooth, off CD, not hooked)
+   if(!pull&&!hook?.hit&&age>=pullCd&&e>.5&&waterHeight(p)>=deckY+6){
+    const hd=Math.hypot(p.x-o.x,p.z-o.z)
+    if(hd<34&&p.y>=wy-4&&p.y<=wy+o.maxH*e+4){
      pull={start:age,dur:.55,rem:10}
-     pullCd=age+7.5
+     pullCd=age+6.5
      sfx?.grab(false)
     }
    }
@@ -2281,29 +2297,33 @@ const seaTentacles=(()=>{
   let si=0,ni=0
   for(const o of list){
    if(!o.ext||o.ext<=.02)continue
-   const wy=o.wy??waterHeight(o),H=o.h*o.ext,N=16
-   prev.set(o.x,wy-6,o.z)
-   for(let j=1;j<=N;j++){
-    const f=j/N,sw=f*f*o.ext
-    cur.set(
-     o.x+Math.sin(age*2.1+o.phase+f*2.2)*6.5*sw,
-     wy-6+(H+6)*f,
-     o.z+Math.cos(age*1.7+o.phase+f*2.0)*5.5*sw
-    )
-    dir.subVectors(cur,prev)
-    const len=dir.length()
-    if(len>.01&&si<120){
-     mid.addVectors(prev,cur).multiplyScalar(.5)
-     q.setFromUnitVectors(up,dir.divideScalar(len))
-     const rad=Math.max(.55,3.2*(1-f*.78))
-     mat.compose(mid,q,sc.set(rad,len*1.12,rad))
-     segs.setMatrixAt(si++,mat)
-     if(j%2===0&&ni<96){
-      mat.compose(cur,q,sc.set(rad*.78,rad*.55,rad*.78))
-      nodes.setMatrixAt(ni++,mat)
+   const wy=o.wy??waterHeight(o),N=14
+   for(const w of o.worms){
+    const bx=o.x+w.ox,bz=o.z+w.oz,H=w.h*o.ext
+    prev.set(bx,wy-10,bz)
+    for(let j=1;j<=N;j++){
+     const f=j/N,sw=Math.sin(f*Math.PI)
+     // Earthworm-like peristaltic writhing + organic arch
+     const writheX=Math.sin(age*w.freq+w.phase+f*4.6)*9.5*f*o.ext+w.arch*sw*o.ext
+     const writheZ=Math.cos(age*w.freq*.85+w.phase+f*4.1)*9.5*f*o.ext+w.archZ*sw*o.ext
+     cur.set(bx+writheX,wy-10+(H+10)*f,bz+writheZ)
+     dir.subVectors(cur,prev)
+     const len=dir.length()
+     if(len>.01&&si<520){
+      mid.addVectors(prev,cur).multiplyScalar(.5)
+      q.setFromUnitVectors(up,dir.divideScalar(len))
+      const pulse=1+.14*Math.sin(age*5.2-f*11+w.phase)
+      const rad=Math.max(.9,w.rad*(1-f*.62)*pulse)
+      mat.compose(mid,q,sc.set(rad,len*1.16,rad))
+      segs.setMatrixAt(si++,mat)
+      if(j%2===0&&ni<360){
+       q.multiply(rq)
+       mat.compose(cur,q,sc.set(rad,rad,rad))
+       nodes.setMatrixAt(ni++,mat)
+      }
      }
+     prev.copy(cur)
     }
-    prev.copy(cur)
    }
   }
   segs.count=si;nodes.count=ni
