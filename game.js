@@ -1,4 +1,4 @@
-const APP_VERSION='v1.42'
+const APP_VERSION='v1.43'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3136,11 +3136,9 @@ function showSlide(i){
 const runScales=[
  [1,1,'米尺','metre rulers'],[10,10,'10 米跳台','10 m diving platforms'],
  [50,50,'50 米泳池','Olympic pool lengths'],[200,105,'足球场','football pitches'],
- [600,400,'跑道','track laps'],[828,828,'哈利法塔','Burj Khalifas'],
- [2000,400,'跑道','track laps'],[2737,2737,'金门大桥','Golden Gate Bridges'],
- [5000,5000,'5 公里长跑','5K runs'],[8849,8848.86,'珠峰','Everests'],
- [12000,10000,'10 公里长跑','10K runs'],[21097,21097.5,'半程马拉松','half marathons'],
- [42195,42195,'全程马拉松','marathons'],[100000,100000,'百公里越野赛','100 km ultras'],
+ [600,400,'跑道','track laps'],
+ [21098,21097.5,'半程马拉松','half marathons'],
+ [42195,42195,'全程马拉松','marathons'],
  [342000,342000,'伦敦到巴黎','London to Paris'],
  [404000,404000,'东京到大阪','Tokyo to Osaka'],
  [558000,558000,'洛杉矶到旧金山','Los Angeles to San Francisco'],
@@ -3153,7 +3151,40 @@ const runScales=[
  [10159000,10159000,'芝加哥到东京','Chicago to Tokyo'],
  [40075000,40075000,'地球赤道','Earth']
 ]
-function compareRun(m,zh){
+// Prefer a small, nearly whole number of landmarks to a stack of fractions.
+const landmarks=[
+ [828,'哈利法塔','the Burj Khalifa'],
+ [2737,'金门大桥','the Golden Gate Bridge'],
+ [8848.86,'珠峰','Everest']
+]
+function landmarkRun(m,zh){
+ let best=Infinity,chosen
+ for(const ref of landmarks){
+  const ratio=m/ref[0]
+  if(ratio<.95)continue
+  const cost=Math.abs(ratio-Math.round(ratio))+.009*ratio
+  if(cost<best){chosen=ref;best=cost}
+ }
+ const [length,name,en]=chosen,ratio=m/length,whole=Math.round(ratio)
+ const close=Math.abs(ratio-whole)<.26&&Math.abs(ratio-whole)/ratio<.055
+ const n=close?whole:Number(ratio.toFixed(1))
+ if(length===2737){
+  if(n===1)return zh?'差不多能从金门大桥的一头飞到另一头':'About one flight across the Golden Gate Bridge'
+  if(n===2)return zh?'差不多能在金门大桥上飞一个来回':'About a round trip across the Golden Gate Bridge'
+  return zh?'相当于约 '+n+' 座金门大桥首尾相接':'About '+n+' Golden Gate Bridges end to end'
+ }
+ if(n===1)return zh?(length===828?'竖直向上飞，差不多能摸到哈利法塔塔尖':'从海平面直冲云霄，差不多能到珠峰顶'):'About the height of '+en
+ if(length===828&&close)return zh?'竖着飞，差不多有 '+n+' 座哈利法塔那么高':'About '+n+' Burj Khalifas stacked skyward'
+ return zh?'相当于'+name+'高度的约 '+n+' 倍':'About '+n+' times the height of '+en
+}
+function compareRun(m,zh,delivery=false){
+ if(delivery&&m>=3000&&m<=6000)return zh?'飞了这么远，还不及中国外卖小哥一趟远单':'A long food delivery in China can take you farther.'
+ if(m>=800&&m<21098)return landmarkRun(m,zh)
+ if(m>=55000&&m<342000){
+  const crossings=Number((m/55000).toFixed(1))
+  if(crossings===2)return zh?'差不多能沿港珠澳大桥飞一个来回':'About a round trip across the Hong Kong–Zhuhai–Macao Bridge'
+  return zh?'相当于沿港珠澳大桥全程飞了约 '+crossings+' 次':'About '+crossings+' × the Hong Kong–Zhuhai–Macao Bridge'
+ }
  if(m<1)return zh?'离飞出第一米只差一点':'Just short of your first metre'
  const [start,length,name,en]=runScales.filter(row=>row[0]<=m).pop()
  const ratio=m/length,n=Number(ratio.toFixed(1))
@@ -3162,28 +3193,23 @@ function compareRun(m,zh){
  if(start>=342000)return zh?'约等于从'+name+'的直线距离'+(n===1?'':' × '+count):
   'About '+(n===1?'':count+' × ')+en+' as the crow flies'
  if(!zh){
-  const single={'metre rulers':'metre ruler','10 m diving platforms':'10 m diving platform','Olympic pool lengths':'Olympic pool length','football pitches':'football pitch','track laps':'track lap','Burj Khalifas':'Burj Khalifa','Golden Gate Bridges':'Golden Gate Bridge','Everests':'Everest'}
+  const single={'metre rulers':'metre ruler','10 m diving platforms':'10 m diving platform','Olympic pool lengths':'Olympic pool length','football pitches':'football pitch','track laps':'track lap'}
   return 'About '+count+' '+(n===1?(single[en]||en.slice(0,-1)):en)
  }
  const approx=ratio===n?'':'约'
  if(name==='跑道')return '相当于在 400 米跑道上跑了'+approx+' '+count+' 圈'
  if(name==='足球场'&&Math.ceil(ratio)-ratio>0&&Math.ceil(ratio)-ratio<.24)return '差不多能飞过 '+Math.ceil(ratio)+' 个首尾相接的足球场'
- if(name==='珠峰'||name==='哈利法塔'||start===10)return '相当于'+name+'高度的'+approx+' '+count+' 倍'
- if(start===2737)return '相当于'+approx+' '+count+' 座金门大桥首尾相接'
- if(start===5000||start===12000||start===100000){
-  const whole=Math.floor(ratio),left=m-whole*length
-  if(!left)return '相当于绕 400 米跑道跑了 '+(m/400).toLocaleString('zh-CN')+' 圈'
-  return '跑完 '+(whole*length/1000)+' 公里，还能再跑 '+left.toLocaleString('zh-CN')+' 米'
- }
- if(start>=5000)return '相当于跑了'+approx+' '+count+' 场'+name
+ if(start===10)return '相当于约 '+count+' 个十米跳台叠起来的高度'
+ if(start>=21098)return '相当于跑了'+approx+' '+count+' 场'+name
  if(start===50)return '相当于'+approx+' '+count+' 个 50 米泳池首尾相接'
  if(start===1)return '相当于 '+count+' 把米尺首尾相接'
  return '相当于'+approx+' '+count+' 个'+name+'的长度'
 }
-let personalBest=0,newBest=false
+let personalBest=0,newBest=false,deliveryRun=false
 try{personalBest=Number(localStorage.getItem('stormrun_best_m'))||0}catch{}
 function recordRun(){
  const m=Math.floor(flight)
+ deliveryRun=flight>=3000&&flight<=6000&&Math.random()<.3
  newBest=personalBest>0&&m>personalBest
  if(m>personalBest){
   personalBest=m
@@ -3204,7 +3230,7 @@ function drawResult(L){
  const badge=document.createElement('span'),timeLabel=document.createElement('span')
  badge.textContent=tag;timeLabel.textContent=(zh?'/ 生存 ':'/ ')+clockText()
  score.replaceChildren(badge,value,timeLabel)
- note.textContent=compareRun(m,zh)
+ note.textContent=compareRun(m,zh,deliveryRun)
 }
 function applyLang(){
  const L=I18N[lang]
