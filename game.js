@@ -1,4 +1,4 @@
-const APP_VERSION='v1.34'
+const APP_VERSION='v1.35'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -235,8 +235,8 @@ function building(i,j){
  // Keep all surrounding buildings near spawn clearly lower than the 148m spawn rooftop
  if(nearSpawn&&(i||j))h=Math.min(h,92+hash(i,j,47)*24)
  // Keep the opening route clear. Hook raycasts and city rebuilds share this roll.
- // 1/1000 rare colossal sky-piercing megatower reaching up into the lightning clouds!
- if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/1000){
+ // 1/2000 rare colossal sky-piercing megatower reaching up into the lightning clouds!
+ if((Math.abs(i)>1||Math.abs(j)>3)&&hash(i,j,181)<1/2000){
    type='monolith'
    w=42+hash(i,j,183)*8;d=42+hash(i,j,184)*8
    h=660+hash(i,j,182)*160
@@ -1055,9 +1055,11 @@ function buildMasses({x,z,w,h,d,type,cbd,i,j,id},byId,far=null){
  if(type==='monolith'){
   // Colossal sky-piercing monolith reaching ~860-1060m into the lightning clouds!
   allowPenthouse=false
+  const mSlabs=balconies.get(id)||[];balconies.set(id,mSlabs)
   // Heavy flared buttress plinth at lower-mid section
   let bw=Math.min(52,w+6),bd=Math.min(52,d+6)
   addTower(x,deckY+75,z,bw,150,bd)
+  mSlabs.push(new T.Box3(V(x-bw/2,deckY,z-bd/2),V(x+bw/2,deckY+150,z+bd/2)))
   // Massive structural dark rings + eerie faint high-altitude beacon bands every ~140m
   if(!far&&trim.count<7950){
    for(let ry=deckY+150;ry<h-20;ry+=135){
@@ -1065,12 +1067,13 @@ function buildMasses({x,z,w,h,d,type,cbd,i,j,id},byId,far=null){
     put(trim,x,ry+2.4,z,w+3.1,1.1,d+3.1,ry>h*.6?0xb8291e:0x3f88a8)
    }
   }
-  // 4 monumental stepped upper tiers piercing into the storm canopy (no thin poles!)
+  // 4 monumental stepped upper tiers piercing into the storm canopy (all grappleable!)
   let curY=h,curW=w,curD=d
   for(let tier=0;tier<4;tier++){
    curW*=.74;curD*=.74
    let th=52+tier*10+hash(i+tier,j,185)*18
    addTower(x,curY+th*.5,z,curW,th,curD)
+   mSlabs.push(new T.Box3(V(x-curW/2,curY,z-curD/2),V(x+curW/2,curY+th,z+curD/2)))
    if(!far&&trim.count<7970){
     put(trim,x,curY+1.4,z,curW+2.2,2.8,curD+2.2,0x1d2633)
     put(trim,x,curY+th-.8,z,curW+1.4,1.2,curD+1.4,tier>=2?0xd93224:0x4ea6c8)
@@ -2831,7 +2834,7 @@ function checkFlood(dt){
  if(hook?.hit){
   if(!wetPauseUsed){wetPause=1.3;wetPauseUsed=true}
   if(wetPause>0)wetPause=Math.max(0,wetPause-dt)
-  else wetLeft-=dt*.15
+  else wetLeft-=dt*.08
  }else{
   wetLeft-=dt
  }
@@ -2857,7 +2860,19 @@ function shoot(dt){
  for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++){
  let o=building(a,b);if(!erased(o)){
  test(ray.intersectBox(o.b,V()),o.id,null,o)
- for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id,null,o)
+ const slabs=balconies.get(o.id)
+ if(slabs){for(let slab of slabs)test(ray.intersectBox(slab,V()),o.id,null,o)}
+ else if(o.type==='monolith'){
+  // Even far-away monoliths not yet in balconies have full upper-tier & buttress grapple hitboxes!
+  let bw=Math.min(52,o.w+6),bd=Math.min(52,o.d+6)
+  test(ray.intersectBox(new T.Box3(V(o.x-bw/2,deckY,o.z-bd/2),V(o.x+bw/2,deckY+150,o.z+bd/2)),V()),o.id,null,o)
+  let cy=o.h,cw=o.w,cd=o.d
+  for(let tier=0;tier<4;tier++){
+   cw*=.74;cd*=.74;let th=52+tier*10+hash(o.i+tier,o.j,185)*18
+   test(ray.intersectBox(new T.Box3(V(o.x-cw/2,cy,o.z-cd/2),V(o.x+cw/2,cy+th,o.z+cd/2)),V()),o.id,null,o)
+   cy+=th
+  }
+ }
  }}
  // Allow grappling onto tilting buildings throughout their descent.
  for(let a of remnants.values()){
