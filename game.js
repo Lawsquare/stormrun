@@ -1,4 +1,4 @@
-const APP_VERSION='v1.30'
+const APP_VERSION='v1.31'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2789,7 +2789,7 @@ function checkFlood(dt){
  if(p.y>waterHeight(p)+.7){wetLeft=null;wetPause=0;wetPauseUsed=false;return}
  if(wetLeft===null){wetLeft=1.3;wetPause=0;wetPauseUsed=false}
  if(hook?.hit){
-  if(!wetPauseUsed){wetPause=.5;wetPauseUsed=true}
+  if(!wetPauseUsed){wetPause=1.3;wetPauseUsed=true}
   if(wetPause>0)wetPause=Math.max(0,wetPause-dt)
   else wetLeft-=dt*.5
  }else{
