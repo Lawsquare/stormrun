@@ -1,4 +1,4 @@
-const APP_VERSION='v1.24'
+const APP_VERSION='v1.25'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -2219,11 +2219,11 @@ function makeCrawler(){
 }
 let tentacleGap=Infinity
 const crawler=makeCrawler()
-// Giant writhing earthworm-like abyssal tentacle swarms in deep floodwaters (>10m deep): punishes deep-sea cheesing with a smooth 10m downward tug
+// Giant writhing earthworm-like abyssal swarms rooted to the seabed in deep floodwaters (>=18m deep): violently snaps players down into the sea!
 const seaTentacles=(()=>{
- const segGeo=new T.CylinderGeometry(.82,1,1,10),ringGeo=new T.TorusGeometry(.96,.24,6,12)
- const segMat=new T.MeshStandardMaterial({color:0x161922,roughness:.32,metalness:.14})
- const ringMat=new T.MeshStandardMaterial({color:0x521722,roughness:.42,metalness:.08})
+ const segGeo=new T.CylinderGeometry(.82,1,1,10),ringGeo=new T.TorusGeometry(.96,.26,6,12)
+ const segMat=new T.MeshStandardMaterial({color:0x141821,roughness:.32,metalness:.14,side:T.DoubleSide})
+ const ringMat=new T.MeshStandardMaterial({color:0x521622,roughness:.42,metalness:.08,side:T.DoubleSide})
  const segs=new T.InstancedMesh(segGeo,segMat,860),nodes=new T.InstancedMesh(ringGeo,ringMat,560)
  segs.frustumCulled=nodes.frustumCulled=false;segs.count=nodes.count=0
  S.add(segs,nodes)
@@ -2233,31 +2233,32 @@ const seaTentacles=(()=>{
  function cancelPull(){pull=null}
  function spawnSwarm(){
   if(list.length>=5)return
-  // Search strictly for deep floodwater spots (waterDepth >= 10m) beside/behind or ahead in the flooded ocean
-  for(let tries=0;tries<10;tries++){
-   const z=p.z+80-Math.random()*300
+  // Strictly deep ocean waves only (waterDepth >= 18m) — never in shallow water!
+  for(let tries=0;tries<12;tries++){
+   const z=p.z+90-Math.random()*310
    const cx=corridorCenter(z)
    const side=Math.random()<.5?-1:1
-   const x=cx+side*(68+Math.random()*185)
+   const x=cx+side*(85+Math.random()*195)
    const wy=waterHeight({x,z})
-   if(wy<deckY+10)continue
+   if(wy<deckY+18)continue
    let tooClose=false
-   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<78){tooClose=true;break}
+   for(const o of list)if(Math.hypot(o.x-x,o.z-z)<82){tooClose=true;break}
    if(tooClose)continue
    const count=7+Math.floor(Math.random()*3),worms=[]
-   let maxH=0
+   let maxBreach=0
    for(let k=0;k<count;k++){
-    const ang=k/count*6.283+Math.random()*.5,dist=6+Math.random()*26
-    const h=46+Math.random()*40
-    if(h>maxH)maxH=h
+    const ang=k/count*6.283+Math.random()*.5,dist=6+Math.random()*28
+    // Mostly submerged in the deep wave body, only breaching -2m to +18m around the deep wave crest
+    const breach=-2+Math.random()*20
+    if(breach>maxBreach)maxBreach=breach
     worms.push({
      ox:Math.cos(ang)*dist,oz:Math.sin(ang)*dist,
-     h,rad:4.2+Math.random()*2.6,
-     arch:(Math.random()-.5)*28,archZ:(Math.random()-.5)*28,
-     phase:Math.random()*6.283,freq:2.1+Math.random()*1.2
+     breach,rad:4.4+Math.random()*2.8,
+     arch:(Math.random()-.5)*26,archZ:(Math.random()-.5)*26,
+     phase:Math.random()*6.283,freq:2.2+Math.random()*1.3
     })
    }
-   list.push({x,z,birth:age,rise:1.8,hold:9+Math.random()*5,sink:2.0,maxH,worms})
+   list.push({x,z,birth:age,rise:1.6,hold:10+Math.random()*5,sink:1.8,maxBreach,worms})
    return
   }
  }
@@ -2268,27 +2269,29 @@ const seaTentacles=(()=>{
   }
   for(let i=list.length-1;i>=0;i--){
    const o=list[i],t=age-o.birth,life=o.rise+o.hold+o.sink
-   if(t>=life||o.z>p.z+170||o.z<p.z-360){list.splice(i,1);continue}
+   if(t>=life||o.z>p.z+180||o.z<p.z-360){list.splice(i,1);continue}
    const wy=waterHeight(o)
    const ext=t<o.rise?t/o.rise:(t<o.rise+o.hold?1:1-(t-o.rise-o.hold)/o.sink)
    const e=ext*ext*(3-2*ext)
    o.wy=wy;o.ext=e
-   // Forgiving punishment when player ventures into deep water near a writhing swarm (smooth, off CD, not hooked)
-   if(!pull&&!hook?.hit&&age>=pullCd&&e>.5&&waterHeight(p)>=deckY+6){
+   // Near-instant violent snap-yank into the deep sea when player gets close to a deep-water swarm
+   if(!pull&&!hook?.hit&&age>=pullCd&&e>.45&&wy>=deckY+14){
     const hd=Math.hypot(p.x-o.x,p.z-o.z)
-    if(hd<34&&p.y>=wy-4&&p.y<=wy+o.maxH*e+4){
-     pull={start:age,dur:.55,rem:10}
-     pullCd=age+6.5
-     sfx?.grab(false)
+    if(hd<38&&p.y<=wy+o.maxBreach+10){
+     pull={start:age,dur:.14,rem:14}
+     pullCd=age+5.5
+     hitAt=age
+     vel.y=Math.min(vel.y,-46)
+     sfx?.grab(true)
     }
    }
   }
   if(pull){
    if(hook?.hit||mode!=='play'){pull=null;return}
    const u=T.MathUtils.clamp((age-pull.start)/pull.dur,0,1)
-   const stepDown=Math.min(pull.rem,(10/pull.dur)*dt*(1.15-.3*u))
+   const stepDown=Math.min(pull.rem,(14/pull.dur)*dt)
    p.y=Math.max(deckY+1.8,p.y-stepDown)
-   if(vel.y>0)vel.y*=Math.exp(-6*dt)
+   vel.y=Math.min(vel.y,-42)
    pull.rem-=stepDown
    if(u>=1||pull.rem<=.05)pull=null
   }
@@ -2298,23 +2301,24 @@ const seaTentacles=(()=>{
   for(const o of list){
    if(!o.ext||o.ext<=.02)continue
    const wy=o.wy??waterHeight(o),N=14
+   const baseY=deckY-8
    for(const w of o.worms){
-    const bx=o.x+w.ox,bz=o.z+w.oz,H=w.h*o.ext
-    prev.set(bx,wy-10,bz)
+    const bx=o.x+w.ox,bz=o.z+w.oz
+    const topY=baseY+(wy+w.breach-baseY)*o.ext
+    prev.set(bx,baseY,bz)
     for(let j=1;j<=N;j++){
      const f=j/N,sw=Math.sin(f*Math.PI)
-     // Earthworm-like peristaltic writhing + organic arch
-     const writheX=Math.sin(age*w.freq+w.phase+f*4.6)*9.5*f*o.ext+w.arch*sw*o.ext
-     const writheZ=Math.cos(age*w.freq*.85+w.phase+f*4.1)*9.5*f*o.ext+w.archZ*sw*o.ext
-     cur.set(bx+writheX,wy-10+(H+10)*f,bz+writheZ)
+     const writheX=Math.sin(age*w.freq+w.phase+f*4.6)*10*f*o.ext+w.arch*sw*o.ext
+     const writheZ=Math.cos(age*w.freq*.85+w.phase+f*4.1)*10*f*o.ext+w.archZ*sw*o.ext
+     cur.set(bx+writheX,baseY+(topY-baseY)*f,bz+writheZ)
      dir.subVectors(cur,prev)
      const len=dir.length()
      if(len>.01&&si<860){
       mid.addVectors(prev,cur).multiplyScalar(.5)
       q.setFromUnitVectors(up,dir.divideScalar(len))
-      const pulse=1+.14*Math.sin(age*5.2-f*11+w.phase)
-      const rad=Math.max(.9,w.rad*(1-f*.62)*pulse)
-      mat.compose(mid,q,sc.set(rad,len*1.16,rad))
+      const pulse=1+.16*Math.sin(age*5.4-f*11+w.phase)
+      const rad=Math.max(1.1,w.rad*(1-f*.58)*pulse)
+      mat.compose(mid,q,sc.set(rad,len*1.18,rad))
       segs.setMatrixAt(si++,mat)
       if(j%2===0&&ni<560){
        q.multiply(rq)
