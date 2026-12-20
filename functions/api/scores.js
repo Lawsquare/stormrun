@@ -15,6 +15,7 @@ let init
 async function ensure(db){
  if(!init){
   init=db.exec(
+   "CREATE TABLE IF NOT EXISTS score_regions(pid TEXT PRIMARY KEY,region TEXT NOT NULL);\n"+
    "CREATE TABLE IF NOT EXISTS scores(pid TEXT PRIMARY KEY, name TEXT NOT NULL, meters INTEGER NOT NULL, duration INTEGER NOT NULL, updated INTEGER NOT NULL, week_meters INTEGER NOT NULL DEFAULT 0, week_duration INTEGER NOT NULL DEFAULT 0, week_start INTEGER NOT NULL DEFAULT 0, ip TEXT);" +
    "CREATE INDEX IF NOT EXISTS scores_all ON scores(meters DESC, updated ASC);" +
    "CREATE INDEX IF NOT EXISTS scores_week ON scores(week_start, week_meters DESC, updated ASC);"
@@ -26,10 +27,10 @@ async function ensure(db){
 async function queryBoard(db,scope,pid,wk){
  const isWeek=scope==='week'
  const topSql=isWeek
-  ?"SELECT pid,name,week_meters AS meters,week_duration AS duration FROM scores WHERE week_start=? AND week_meters>0 ORDER BY week_meters DESC, updated ASC LIMIT 15"
-  :"SELECT pid,name,meters,duration FROM scores WHERE meters>0 ORDER BY meters DESC, updated ASC LIMIT 15"
+  ?"SELECT pid,name,(SELECT region FROM score_regions WHERE pid=scores.pid) region,week_meters AS meters,week_duration AS duration FROM scores WHERE week_start=? AND week_meters>0 ORDER BY week_meters DESC, updated ASC LIMIT 15"
+  :"SELECT pid,name,(SELECT region FROM score_regions WHERE pid=scores.pid) region,meters,duration FROM scores WHERE meters>0 ORDER BY meters DESC, updated ASC LIMIT 15"
  const topRes=isWeek?await db.prepare(topSql).bind(wk).all():await db.prepare(topSql).all()
- const top=topRes.results.map((r,i)=>({rank:i+1,name:r.name,meters:r.meters,duration:r.duration,me:!!pid&&r.pid===pid}))
+ const top=topRes.results.map((r,i)=>({rank:i+1,region:r.region||null,name:r.name,meters:r.meters,duration:r.duration,me:!!pid&&r.pid===pid}))
  const totalRow=isWeek
   ?await db.prepare("SELECT count(*) AS c FROM scores WHERE week_start=? AND week_meters>0").bind(wk).first()
   :await db.prepare("SELECT count(*) AS c FROM scores WHERE meters>0").first()
@@ -92,5 +93,7 @@ export async function onRequest({request:r,env}){
   await db.prepare("UPDATE scores SET name=?,meters=?,duration=?,updated=?,week_meters=?,week_duration=?,week_start=?,ip=? WHERE pid=?")
    .bind(name,newMeters,newDur,now,newWm,newWd,wk,ip,pid).run()
  }
+ const region=r.cf?.country
+ if(/^[A-Z]{2}$/.test(region)&&region!=="XX")await db.prepare("INSERT OR REPLACE INTO score_regions(pid,region) VALUES(?,?)").bind(pid,region).run()
  return reply({ok:true,...(await queryBoard(db,scope,pid,wk))})
 }

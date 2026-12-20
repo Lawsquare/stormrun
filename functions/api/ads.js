@@ -1,3 +1,4 @@
+import {report} from '../metrics.js'
 const adminHash='a23375f52ea4593b62de4b29eeca8b2ffd2def8e97591f178461c07ad24d3d11'
 // 3 tiers (30 days each): 1 = Standard ($4.99), 2 = Plus ($14.99), 3 = Gold ($29.99)
 const prices={1:499,2:1499,3:2999}
@@ -217,6 +218,7 @@ export async function onRequest({request:r,env}){
   return row?reply(row):reply({},404)
  }
  if(await digest(r.headers.get('Authorization')||'')!==adminHash)return reply({},401)
+ if(action==='metrics'){await ensureStats();return reply(await report(db,now))}
  if(action==='queue'){
   await syncAfdianOrders(env,db)
   return reply((await db.prepare("SELECT id FROM orders WHERE state='paid' ORDER BY created DESC").all()).results)

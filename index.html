@@ -50,6 +50,12 @@ strong{font:italic bold 36px monospace}
 .board-tabs button{margin:0;padding:4px 9px;transform:none;font:bold 11px monospace,"Microsoft YaHei",sans-serif;letter-spacing:1px;background:transparent;color:#8cb4c8;border:1px solid rgba(184,235,255,.2)}
 .board-tabs button:hover{transform:none;background:rgba(155,246,255,.12);color:#fff}
 .board-tabs button[aria-pressed=true]{background:#9bf6ff;color:#061420;border-color:#9bf6ff}
+#globalStats{font:12px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#b9ceda;letter-spacing:.4px}
+#globalStats b{color:#edfaff;font-variant-numeric:tabular-nums}
+#globalStats span+span{margin-left:14px}
+.regionFlag{display:inline-block;width:20px;height:15px;vertical-align:-3px;margin-right:7px;background-image:url(/flags.png);background-size:320px auto;border-radius:2px}
+.regionFlag.unknown{background:none;text-align:center;font:13px/15px sans-serif;vertical-align:0}
+#rankNotice{color:#a6bdcc;font:11px system-ui}
 #rankForm{display:flex;gap:6px}
 #rankForm input{flex:1;min-width:0;padding:7px 10px;background:#050f19;border:1px solid rgba(184,235,255,.32);color:#fff;font:13px system-ui,"Microsoft YaHei",sans-serif;outline:none;user-select:text}
 #rankForm input:focus{border-color:#9bf6ff}
@@ -93,6 +99,7 @@ strong{font:italic bold 36px monospace}
     <p id="score" hidden></p>
     <button id="go">开始逃生</button>
     <div id="boardBox" hidden>
+      <div id="globalStats" hidden></div>
       <div class="board-head">
         <span id="boardTitle">全球排行</span>
         <div class="board-tabs">
@@ -104,6 +111,7 @@ strong{font:italic bold 36px monospace}
         <input id="rankName" type="text" maxlength="16" autocomplete="nickname" placeholder="输入昵称上榜">
         <button id="rankSend" type="submit">上榜</button>
       </form>
+      <div id="rankNotice" hidden></div>
       <ol id="rankList"></ol>
       <div id="rankMe"></div>
     </div>
@@ -130,6 +138,6 @@ strong{font:italic bold 36px monospace}
     <button id="adNext" type="button" aria-label="下一条广告"></button>
   </div>
   <a id="pitchBox" target="_blank" rel="noopener noreferrer"><span class="pitch-title"></span><span class="pitch-go"></span></a></aside>
-  <span id="verTag">v1.37</span>
+  <span id="verTag">v1.38</span>
 </main>
 <script src="node_modules/three/build/three.min.js"></script><script src="game.js"></script></html>

@@ -1,4 +1,4 @@
-const APP_VERSION='v1.37'
+const APP_VERSION='v1.38'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3990,6 +3990,62 @@ var updateBoardLang,onBoardPanel,resetBoardRun
    }
    nameIn.value=localStorage.getItem('stormrun_nick')||''
   }catch{pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+  const stats=document.getElementById('globalStats'),notice=document.getElementById('rankNotice')
+  let totals=null
+  function showTotals(){
+   if(!totals||(!totals.deaths&&!totals.meters))return
+   stats.hidden=false
+   stats.replaceChildren()
+   for(const [label,value] of [[lang==='zh'?'累计死亡':'Deaths',totals.deaths],[lang==='zh'?'逃亡里程':'Distance',(totals.meters/1000).toLocaleString(undefined,{maximumFractionDigits:2})+' km']]){
+    const el=document.createElement('span'),num=document.createElement('b')
+    num.textContent=value.toLocaleString()
+    el.append(label+' ',num);stats.append(el)
+   }
+  }
+  const codes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CP CR CU CV CW CX CY CZ DE DG DJ DK DM DO DZ EC EE EG EH ER ES ET EU FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU IC ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PC PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM UN US UY UZ VA VC VE VG VI VN VU WF WS XK XX YE YT ZA ZM ZW'.split(' ')
+  function flag(region){
+   const el=document.createElement('span'),idx=codes.indexOf(region)
+   el.className='regionFlag'
+   if(idx<0){el.classList.add('unknown');el.textContent='🌐';el.title=lang==='zh'?'地区未知':'Unknown region'}
+   else{
+    el.style.backgroundPosition=(-20*(idx%16))+'px '+(-15*Math.floor(idx/16))+'px'
+    el.title=region
+    try{el.title=new Intl.DisplayNames([lang==='zh'?'zh-CN':'en'],{type:'region'}).of(region)}catch{}
+   }
+   el.setAttribute('role','img');el.setAttribute('aria-label',el.title)
+   return el
+  }
+  // Use a separate pseudonymous visitor key. No nicknames or raw IPs in activity records.
+  let reportActivity=()=>{},beginRun=()=>{},endRun=()=>{}
+  if(window.crypto?.randomUUID&&crypto.subtle){
+   let sid=crypto.randomUUID(),runs=0,deaths=0,seconds=0,meters=0,lastAge=0,lastFlight=0,inRun=false
+   let day=Math.floor(Date.now()/86400000)
+   const visitor=crypto.subtle.digest('SHA-256',new TextEncoder().encode('visit:'+pid)).then(data=>Array.from(new Uint8Array(data),n=>n.toString(16).padStart(2,'0')).join(''))
+   function count(){
+    if(!inRun)return
+    seconds+=Math.max(0,age-lastAge);meters+=Math.max(0,flight-lastFlight)
+    lastAge=age;lastFlight=flight
+   }
+   reportActivity=async(summary=false,active=!document.hidden)=>{
+    const today=Math.floor(Date.now()/86400000)
+    if(today!==day){
+     day=today;sid=crypto.randomUUID();runs=inRun?1:0;seconds=meters=deaths=0
+    }
+    count()
+    const data={sid,runs,deaths,seconds:Math.floor(seconds),meters:Math.floor(meters),active,summary}
+    try{
+     data.visitor=await visitor
+     const res=await fetch('/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),keepalive:true})
+     if(res.ok&&summary){totals=await res.json();showTotals()}
+    }catch{}
+   }
+   beginRun=()=>{inRun=true;runs++;lastAge=lastFlight=0;reportActivity()}
+   endRun=()=>{if(!inRun)return;count();inRun=false;deaths++}
+   document.addEventListener('visibilitychange',()=>reportActivity(!document.hidden))
+   window.addEventListener('pagehide',()=>reportActivity(false,false))
+   setInterval(()=>{if(!document.hidden)reportActivity(mode!=='play')},30000)
+   reportActivity(true)
+  }
   const renderBoard=(data)=>{
    if(data)lastData=data
    const d=lastData
@@ -4007,7 +4063,7 @@ var updateBoardLang,onBoardPanel,resetBoardRun
      if(r.me)li.classList.add('me')
      if(r.rank<=3)li.classList.add('top3')
      const rk=document.createElement('span');rk.className='rk';rk.textContent='#'+r.rank
-     const nm=document.createElement('span');nm.className='nm';nm.textContent=r.name
+     const nm=document.createElement('span');nm.className='nm';nm.append(flag(r.region),r.name)
      const sc=document.createElement('span');sc.className='sc';sc.textContent=r.meters.toLocaleString()+' M'
      li.append(rk,nm,sc);listEl.append(li)
     }
@@ -4049,13 +4105,15 @@ var updateBoardLang,onBoardPanel,resetBoardRun
     })
     if(!res.ok)throw Error()
     const data=await res.json()
-    runSubmitted=true;form.hidden=true
+    runSubmitted=true;notice.hidden=form.hidden=true
     renderBoard(data)
    }catch{
     sendBtn.textContent=lang==='zh'?'重试':'Retry'
    }finally{sendBtn.disabled=false}
   }
   updateBoardLang=()=>{
+   showTotals()
+   notice.textContent=lang==='zh'?'上榜后将公开昵称、成绩和网络所在地区旗帜':'Submitting publishes your name, score and network region flag.'
    titleEl.textContent=lang==='zh'?'全球排行':'GLOBAL RANK'
    tabAll.textContent=lang==='zh'?'总榜':'ALL-TIME'
    tabWeek.textContent=lang==='zh'?'本周':'WEEKLY'
@@ -4063,9 +4121,12 @@ var updateBoardLang,onBoardPanel,resetBoardRun
    sendBtn.textContent=lang==='zh'?'上榜':'Submit'
    renderBoard()
   }
-  resetBoardRun=()=>{runSubmitted=false;form.hidden=true}
+  resetBoardRun=()=>{runSubmitted=false;notice.hidden=form.hidden=true;beginRun()}
   onBoardPanel=(m)=>{
+   if(m==='lost')endRun()
+   reportActivity(true)
    form.hidden=!(m==='lost'&&!runSubmitted&&Math.floor(flight)>=10)
+   notice.hidden=form.hidden
    fetchBoard()
   }
   updateBoardLang()

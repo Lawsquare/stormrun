@@ -86,6 +86,7 @@ async function admin(){
  }
 }
 if(params.has('admin')){
+ const dashboard=document.createElement('a');dashboard.href='/dashboard.html';dashboard.textContent='数据后台';document.body.prepend(dashboard)
  $('heading').textContent='投放管理'
  root.innerHTML='<input id="pass" type="password" placeholder="管理员口令">'
  btn(root,'登录 / 刷新',async()=>{key=$('pass').value.trim()||key;$('pass').value='';await admin()})

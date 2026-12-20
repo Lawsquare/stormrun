@@ -1,0 +1,57 @@
+﻿<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Stormrun · 数据后台</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:5vw 22px;background:#07131d;color:#e6f5fe;font:14px/1.6 system-ui}header{color:#86edf8;letter-spacing:4px;font:bold 13px monospace}h1{font-size:30px}h2{font-size:17px;margin-top:30px}p,small{color:#9cb6c7}input,button{font:inherit;padding:10px 14px;border:1px solid #315465;border-radius:4px;background:#102431;color:inherit;max-width:100%}button{cursor:pointer;color:#04151e;background:#93edff;font-weight:600}form,nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center}nav{justify-content:space-between}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}article,div{background:#102330;border:1px solid #234252;overflow:auto;border-radius:6px}article{padding:16px;color:#9fbacc}b{display:block;font-size:23px;color:#b8f8ff}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:10px;border-bottom:1px solid #223d4e}th{color:#8daebe}td:first-child,th:first-child{text-align:left}a{color:#91d8e7}[hidden]{display:none!important}
+</style>
+<header>STORMRUN / ANALYTICS</header><h1>逃生数据</h1>
+<form><input type="password" placeholder="广告审核口令" required autocomplete="current-password"><button>查看数据</button></form>
+<p id="statusText" role="status"></p>
+<main hidden><nav><a href="/advertise.html?admin">广告审核</a><button id="logout">退出后台</button></nav>
+<h2>今日 · UTC</h2><section></section>
+<p>在线为最近 65 秒内前台活跃的浏览器，包含菜单。访客按浏览器去重。时长仅计游戏进行时间。</p>
+<h2>近 14 天</h2><div id="days"></div>
+<p id="retention"></p><h2>广告轮播 · 历史累计</h2><div id="ads"></div>
+<p>轮播卡片可见满 1 秒记一次曝光。这里不计楼体广告牌。</p>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+let key='',generation=0
+function table(id,labels,rows){
+ const t=document.createElement('table')
+ for(const [i,row] of [labels,...rows].entries()){
+  const tr=t.insertRow()
+  for(const value of row){const c=document.createElement(i?'td':'th');c.textContent=value;tr.append(c)}
+ }
+ $(id).replaceChildren(rows.length?t:'暂无记录')
+}
+const km=m=>(m/1000).toLocaleString('zh-CN',{maximumFractionDigits:2})
+const avg=d=>d.players?Math.round(d.seconds/d.players)+' 秒':'—'
+function render(d){
+ const today=d.days.find(r=>r.day===d.today)||{}
+ $('section').replaceChildren()
+ for(const [label,value] of [['实时在线',d.live],['访问次数',today.pv],['独立访客',today.uv],['开局',today.runs],['玩家人均时长',avg(today)],['累计死亡',d.deaths],['累计公里',km(d.meters)]]){
+  const tile=document.createElement('article'),n=document.createElement('b')
+  n.textContent=value??0;tile.append(label,n);$('section').append(tile)
+ }
+ table('#days',['日期','访问','独立访客','玩家','开局','死亡','人均时长','公里'],d.days.map(r=>[new Date(r.day*86400000).toISOString().slice(0,10),r.pv,r.uv,r.players,r.runs,r.deaths,avg(r),km(r.meters)]))
+ const {eligible,retained}=d.retention
+ $('#retention').textContent='次日留存 · '+(eligible?(100*retained/eligible).toFixed(1)+'%（'+retained+' / '+eligible+'）':'等待完整次日数据')+' · 首次访问后次日再次访问的浏览器占比'
+ table('#ads',['广告','曝光','点击','点击率'],d.ads.map(a=>[a.name,a.views,a.clicks,a.views?(100*a.clicks/a.views).toFixed(2)+'%':'—']))
+}
+async function refresh(){
+ if(!key||document.hidden)return
+ const g=++generation
+ try{
+  const r=await fetch('/api/ads',{method:'POST',headers:{'Content-Type':'application/json',Authorization:key},body:JSON.stringify({action:'metrics'}),cache:'no-store'})
+  if(g!==generation)return
+  if(!r.ok)throw Error(r.status===401?'审核口令不正确':'数据暂时不可用')
+  const data=await r.json()
+  if(g!==generation)return
+  render(data);$('main').hidden=false;$('form').hidden=true
+  $('#statusText').textContent='更新于 '+new Date().toLocaleTimeString()+' · 每 30 秒刷新'
+ }catch(e){if(g===generation){$('#statusText').textContent=e.message;$('form').hidden=false;$('main').hidden=true;key=''}}
+}
+$('form').onsubmit=e=>{e.preventDefault();key=$('input').value.trim();$('input').value='';refresh()}
+$('#logout').onclick=()=>location.reload()
+setInterval(refresh,30000)
+</script></html>
