@@ -1,4 +1,4 @@
-const APP_VERSION='v1.13'
+const APP_VERSION='v1.14'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1295,13 +1295,12 @@ const makeCourse=()=>({
 })
 let course=makeCourse()
 const remnants=new Map(),exposed=new Map()
-let front=initialRear,flight=0,safeUntil=0
+let front=initialRear,flight=0,wetSince=null
 let surgeEnd=0,nextSurgeDist=1000,surgeCount=0,stumbleUntil=0,hitAt=-10
 const runDist=()=>Math.max(0,-furthestZ)
 const baseDiff=()=>T.MathUtils.clamp((runDist()-750)/5250,0,1)
 const surgeLevel=()=>age<surgeEnd?Math.min(1,(surgeEnd-age)/1.2,1):0
 const inBreather=()=>surgeEnd>0&&age>=surgeEnd&&age<surgeEnd+5.5
-function protectedByHook(){return hook?.hit||age<safeUntil}
 const deckY=81,paving=new Map(),sunk=new Set()
 let erosionAt=0
 function clockText(){
@@ -2174,7 +2173,7 @@ function reset(){
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
- flight=0;front=initialRear;bits.count=0;safeUntil=0;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
+ flight=0;front=initialRear;bits.count=0;wetSince=null;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
@@ -2431,7 +2430,7 @@ function crumble(b,dir,distance){
 }
 function releaseGrip(){
  if(hook?.hit)coasting=true
- hook=null;hover=0;safeUntil=0
+ hook=null;hover=0
 }
 function street(){
  const j0=Math.round(p.z/8),i0=Math.round(p.x/8)
@@ -2489,13 +2488,16 @@ function storm(dt){
  if(age>=erosionAt){erode();erosionAt=age+.12}
 }
 function checkFlood(){
- if(protectedByHook())return
- if(p.y<=waterHeight(p)+.7)panel('lost')
+ // Use simulation time so pausing never consumes the escape window.
+ if(hook||p.y>waterHeight(p)+.7){wetSince=null;return}
+ if(wetSince===null)wetSince=age
+ if(age>wetSince+2)panel('lost')
 }
 reset()
 function fire(){
  if(mode!=='play'||crawler.captive)return
  if(hook?.hit)releaseGrip()
+ wetSince=null
  fired=performance.now()/1000
  hook={pos:p.clone(),dir:C.getWorldDirection(V()),hit:false}
  sfx?.fire()
@@ -2577,8 +2579,6 @@ function step(dt){
    releaseGrip()
   }
  }
- checkFlood()
- if(mode!=='play')return
  let pull=hook?.hit,old=p.clone()
  let incoming
  if(pull){
@@ -2665,7 +2665,7 @@ function step(dt){
  // Arrival launches the first jump. Hover begins at its apex.
  for(let axis of ['x','z'])if(vel[axis]!==0)vel[axis]=incoming[axis]
  vel.y=jumpSpeed;jumpsLeft=1
- coasting=true;safeUntil=age+1.55
+ coasting=true
  }
  const supported=supportedAt(p)
  if(supported&&vel.y<=0)jumpsLeft=2
