@@ -1,4 +1,4 @@
-const APP_VERSION='v1.29'
+const APP_VERSION='v1.30'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -1318,7 +1318,7 @@ const makeCourse=()=>({
 })
 let course=makeCourse()
 const remnants=new Map(),exposed=new Map()
-let front=initialRear,flight=0,wetSince=null
+let front=initialRear,flight=0,wetLeft=null,wetPause=0,wetPauseUsed=false
 let surgeEnd=0,nextSurgeDist=1000,surgeCount=0,stumbleUntil=0,hitAt=-10
 const runDist=()=>Math.max(0,-furthestZ)
 const baseDiff=()=>T.MathUtils.clamp((runDist()-750)/5250,0,1)
@@ -2469,7 +2469,7 @@ function reset(){
  paving.clear();sunk.clear();erosionAt=0
  course=makeCourse()
  aperture=1;furthestZ=spawn.z;openingSlope=Math.tan(24*Math.PI/180)
- flight=0;front=initialRear;bits.count=0;wetSince=null;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
+ flight=0;front=initialRear;bits.count=0;wetLeft=null;wetPause=0;wetPauseUsed=false;surgeEnd=0;nextSurgeDist=1000;surgeCount=0;stumbleUntil=0;hitAt=-10
  if(typeof resetBoardRun==='function')resetBoardRun()
  p.copy(spawn);vel.setScalar(0);hover=age=0;dead=new Set();particles=[];cell=hook=null;yaw=0;pitch=.015;city();erode()
  crawler.reset()
@@ -2784,12 +2784,18 @@ function storm(dt){
  front=Math.min(front,p.z+222,Math.max(chase,p.z+Math.max(44,rearBuf)))
  if(age>=erosionAt){erode();erosionAt=age+.12}
 }
-function checkFlood(){
- // Use simulation time so pausing never consumes the escape window.
- // Only an anchored grapple pull (hook.hit) pauses/clears drowning; firing into midair still counts!
- if(hook?.hit||p.y>waterHeight(p)+.7){wetSince=null;return}
- if(wetSince===null)wetSince=age
- if(age>wetSince+1.3)panel('lost')
+function checkFlood(dt){
+ // Breath only resets when the player actually breaches above the water surface.
+ if(p.y>waterHeight(p)+.7){wetLeft=null;wetPause=0;wetPauseUsed=false;return}
+ if(wetLeft===null){wetLeft=1.3;wetPause=0;wetPauseUsed=false}
+ if(hook?.hit){
+  if(!wetPauseUsed){wetPause=.5;wetPauseUsed=true}
+  if(wetPause>0)wetPause=Math.max(0,wetPause-dt)
+  else wetLeft-=dt*.5
+ }else{
+  wetLeft-=dt
+ }
+ if(wetLeft<=0)panel('lost')
 }
 reset()
 function fire(){
@@ -2979,7 +2985,7 @@ function step(dt){
  if(p.y!==old.y||!supported)flight+=old.distanceTo(p)
  crawler.contact()
  if(mode!=='play')return
- checkFlood()
+ checkFlood(dt)
  city()
 }
 const I18N={
@@ -3306,8 +3312,8 @@ function draw(t){
  g.restore()}
  cable(t)
  drawProximity()
- if(wetSince!==null){
-  const rem=T.MathUtils.clamp(1-(age-wetSince)/1.3,0,1)
+ if(wetLeft!==null){
+  const rem=T.MathUtils.clamp(wetLeft/1.3,0,1)
   const bw=84,bh=3,bx=Math.round(W/2-bw/2),by=Math.round(H/2+28)
   g.fillStyle='rgba(0,0,0,.45)';g.fillRect(bx,by,bw,bh)
   const r=Math.round(220+35*(1-rem)),gr=Math.round(245*rem*rem),bl=Math.round(255*rem*rem*rem)
