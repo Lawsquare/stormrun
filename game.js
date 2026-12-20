@@ -1,4 +1,4 @@
-const APP_VERSION='v1.12'
+const APP_VERSION='v1.13'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,1800),g=fx.getContext('2d')
 let W,H
@@ -771,7 +771,7 @@ function maybeSpawnHookAd(b,hitPos){
 function planSigns(byId){
  signs=[]
  const pool=new Map(byId)
- for(const [id,a] of remnants)if(!pool.has(id)&&age-a.start<fadeEnd)pool.set(id,a.b)
+ for(const [id,a] of remnants)if(!pool.has(id))pool.set(id,a.b)
  const addSign=registerSign
  for(const b of pool.values()){
   if(!b.j||b.type==='empty'||b.type==='cathedral'||Math.abs(b.x-p.x)>390)continue
@@ -849,18 +849,7 @@ function planSigns(byId){
 }
 function drawSigns(){
  for(const m of signMeshes)m.count=0
- let shadowAdded=false
- function emit(m,x,y,z,w,h,d,rz,ry,asShadow){
-  if(asShadow){
-   if(m===bulbs||fallingFacade.count>=155000)return
-   if(ry)signPart.makeRotationY(ry)
-   else signPart.makeRotationZ(rz)
-   signPart.scale(tmpV.set(w,h,d)).setPosition(x,y,z)
-   fallingFacade.setMatrixAt(fallingFacade.count,signPart.premultiply(signPose))
-   fallingFacade.setColorAt(fallingFacade.count++,fadeInk)
-   shadowAdded=true
-   return
-  }
+ function emit(m,x,y,z,w,h,d,rz,ry){
   if(m.count>=m.instanceMatrix.count)return
   if(ry)signPart.makeRotationY(ry)
   else signPart.makeRotationZ(rz)
@@ -870,11 +859,7 @@ function drawSigns(){
  for(const {b,style,sideDir,w,h,x:mx,y:my,z:mz,rotY,face} of signs){
   const a=remnants.get(b.id)
   if(dead.has(b.id)&&!a)continue
-  const t=a?age-a.start:0
-  if(a&&t>=fadeEnd)continue
-  const asShadow=!!a&&t>=solidDelay
-  if(asShadow)fadeInk.setScalar(collapseOpacity(t))
-  const part=(m,x,y,z,pw,ph,pd,rz=0,ry=0)=>emit(m,x,y,z,pw,ph,pd,rz,ry,asShadow)
+  const part=(m,x,y,z,pw,ph,pd,rz=0,ry=0)=>emit(m,x,y,z,pw,ph,pd,rz,ry)
   const framedBox=(bw,bh,depth,f,doubleSided,bd=.85)=>{
    const bt=depth+bd*.45
    part(signDark,0,0,-depth*.5,bw+.15,bh+.15,depth)
@@ -882,10 +867,8 @@ function drawSigns(){
    part(signSteel,0,-bh*.5-bd*.5,-depth*.5+bd*.14,bw+bd*2,bd,bt)
    part(signSteel,-bw*.5-bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
    part(signSteel,bw*.5+bd*.5,0,-depth*.5+bd*.14,bd,bh,bt)
-   if(!asShadow){
-    part(f,0,0,.08,bw,bh,1)
-    if(doubleSided)part(f,0,0,-depth-.08,bw,bh,1,0,Math.PI)
-   }
+   part(f,0,0,.08,bw,bh,1)
+   if(doubleSided)part(f,0,0,-depth-.08,bw,bh,1,0,Math.PI)
   }
   if(style==='monoSign'){
    // Colossal vertical or horizontal skyscraper billboard mounted onto the 1/1000 sky-piercing monolith!
@@ -1033,7 +1016,6 @@ function drawSigns(){
   }
  }
  for(const m of signMeshes){m.instanceMatrix.clearUpdateRanges?.();m.instanceMatrix.addUpdateRange?.(0,m.count*16);finish(m)}
- if(shadowAdded)finish(fallingFacade)
 }
 
 function rebuild(){
@@ -2216,15 +2198,11 @@ const shadowMat=new T.ShaderMaterial({
  gl_FragColor=vec4(mix(behind,vec3(0.),opacity),1.);
  }`
 })
-const cores=batch(shadowMat,3800),fallingFacade=batch(shadowMat,155000)
 const solidTowers=batch([wall,wall,roof,wall,wall,wall],2500),solidRibs=batch(ribs.material,45000),solidTrim=batch(new T.MeshBasicMaterial(),2500)
 solidTowers.count=solidRibs.count=solidTrim.count=0
 bits.material=shadowMat
-for(let m of [cores,fallingFacade,bits]){
- m.layers.set(1);m.setColorAt(0,new T.Color(0));m.count=0
-}
-const fadeInk=new T.Color(),solidDelay=2.0,fadeEnd=4.8
-function collapseOpacity(t){return t<solidDelay?0:.84*(1-T.MathUtils.smoothstep(t,solidDelay,fadeEnd))}
+bits.layers.set(1);bits.setColorAt(0,new T.Color(0));bits.count=0
+const fadeInk=new T.Color()
 const partMatrix=new T.Matrix4(),pieceMatrix=new T.Matrix4(),invMatrix=new T.Matrix4(),localRay=new T.Ray(),localBox=new T.Box3(),tmpV=V()
 function poseBand(a,s,t){
  // Whole building tilts cleanly along the surge and sinks smoothly down through the ground (no shattering).
@@ -2240,17 +2218,17 @@ function poseBand(a,s,t){
  s.center.copy(center)
 }
 function renderFailures(){
- cores.count=fallingFacade.count=solidTowers.count=solidRibs.count=solidTrim.count=0
+ solidTowers.count=solidRibs.count=solidTrim.count=0
  for(let [id,a] of remnants){
  let t=age-a.start,b=a.b,remaining=false
- let isSolid=t<solidDelay
- fadeInk.setScalar(collapseOpacity(t))
  for(let s of a.parts){
  poseBand(a,s,t)
  let x=s.center.x,y=s.center.y,z=s.center.z
- if(y+s.radius<60||t>=fadeEnd)continue
+ // Keep rendering and collision on the same lifetime, including submerged roofs.
+ const e=s.matrix.elements
+ const top=y+.5*(Math.abs(e[1])*s.size.x+Math.abs(e[5])*s.size.y+Math.abs(e[9])*s.size.z)
+ if(top < -40)continue
  remaining=true
- if(isSolid){
   if(solidTowers.count<2495){
    partMatrix.copy(s.matrix).scale(s.size)
    solidTowers.setMatrixAt(solidTowers.count++,partMatrix)
@@ -2272,17 +2250,6 @@ function renderFailures(){
    solidTrim.setMatrixAt(solidTrim.count,partMatrix)
    solidTrim.setColorAt(solidTrim.count++,detail.color)
   }
- }else{
-  cores.setColorAt(cores.count,fadeInk)
-  partMatrix.copy(s.matrix).scale(s.size)
-  cores.setMatrixAt(cores.count++,partMatrix)
-  for(let detail of s.details){
-  if(fallingFacade.count>=155000)break
-  partMatrix.multiplyMatrices(s.matrix,detail.local)
-  fallingFacade.setMatrixAt(fallingFacade.count,partMatrix)
-  fallingFacade.setColorAt(fallingFacade.count++,fadeInk)
-  }
- }
  if(!s.hit&&t>.15&&y-s.size.y*.5<=waterHeight(s.center)){
  s.hit=true
  for(let k=-2;k<=2;k++)burst(x+k*b.w*.19,waterHeight(s.center),z,b.w*.5)
@@ -2290,10 +2257,9 @@ function renderFailures(){
  }
  if(!remaining)remnants.delete(id)
  }
- finish(cores);finish(fallingFacade);finish(solidTowers);finish(solidRibs);finish(solidTrim)
+ finish(solidTowers);finish(solidRibs);finish(solidTrim)
 }
 function brokenRoof(a,x,z,t){
- if(t>=solidDelay)return -Infinity
  let s=a.parts[a.parts.length-1]
  poseBand(a,s,t)
  if(s.rot>1.02)return -Infinity
@@ -2429,9 +2395,11 @@ function crumble(b,dir,distance){
  let a={b,axis,dir:dir.clone().normalize(),start:age,rate:.062+.022*hash(b.i,b.j,18),parts:[]}
  let size=V(b.w,b.h,b.d),cy=b.h*.5
  let s={lo:0,hi:b.h,cy,size,radius:size.length()*.5,center:V(b.x,cy,b.z),matrix:new T.Matrix4(),
-  rot:0,details:[],towerDetails:[],ribDetails:[],trimDetails:[]}
+  rot:0,towerDetails:[],ribDetails:[],trimDetails:[]}
  poseBand(a,s,0)
  a.parts.push(s)
+ const offset=V(-b.x,-cy,-b.z)
+ s.targets=(balconies.get(b.id)||[]).map(box=>box.clone().translate(offset))
  // Snapshot the whole intact building (main tower, extensions, facade ribs, trim) as one rigid sinking body.
  const snapWhole=(mesh,span,targetList,hasColor)=>{
   if(!span)return
@@ -2442,13 +2410,12 @@ function crumble(b,dir,distance){
    let local=new T.Matrix4().makeScale(sx,sy,sz)
    local.setPosition(dx,dy,dz)
    s.radius=Math.max(s.radius,Math.hypot(dx,dy,dz)+Math.hypot(sx,sy,sz)*.5)
-   s.details.push({local})
    if(hasColor){
     let col=new T.Color(0xffffff)
     if(mesh.instanceColor)mesh.getColorAt(i,col)
     targetList.push({local,color:col})
    }else{
-    targetList.push({local,box:new T.Box3().setFromCenterAndSize(V(dx,dy,dz),V(sx,sy,sz))})
+    targetList.push({local})
    }
   }
  }
@@ -2491,14 +2458,13 @@ function erode(){
  if(elapsed<(3.2-baseDiff()*1.1-surgeLevel()*.6)+hash(b.i,b.j,29)*1.8)continue
  dead.add(b.id);exposed.delete(b.id);dirty=true
  let distance=Math.hypot(b.z-p.z,b.x-p.x)
- if(distance<475&&b.h>deckY){
+ if((distance<475&&b.h>deckY)||hook?.id===b.id){
  let dir=currentAt(b)
  crumble(b,dir,distance)
- }else if(hook?.id===b.id)releaseGrip()
+ }
  }
  if(dirty)rebuild()
  particles=particles.filter(q=>age<q.birth+q.life)
- for(let [id,a] of remnants)if(age-a.start>9)remnants.delete(id)
 }
 function storm(dt){
  // Count new forward ground only. Strafing and jumps do not buy space.
@@ -2547,10 +2513,9 @@ function shoot(dt){
  test(ray.intersectBox(o.b,V()),o.id,null,o)
  for(let slab of balconies.get(o.id)||[])test(ray.intersectBox(slab,V()),o.id,null,o)
  }}
- // Allow grappling onto tilting buildings during their first 2 seconds while still solid.
+ // Allow grappling onto tilting buildings throughout their descent.
  for(let a of remnants.values()){
   let t=age-a.start
-  if(t>=solidDelay)continue
   let s=a.parts[0];poseBand(a,s,t)
   if(pos.distanceTo(s.center)>s.radius+range)continue
   invMatrix.copy(s.matrix).invert()
@@ -2561,8 +2526,8 @@ function shoot(dt){
    let wq=q.clone().applyMatrix4(s.matrix)
    if(wq.distanceTo(pos)<=nearest){nearest=wq.distanceTo(pos);hit={q:wq,id:a.b.id,tile:null,localPos:q}}
   }
-  for(let td of s.towerDetails){
-   let q2=localRay.intersectBox(td.box,V())
+  for(let box of s.targets){
+   let q2=localRay.intersectBox(box,V())
    if(q2){
     let wq2=q2.clone().applyMatrix4(s.matrix)
     if(wq2.distanceTo(pos)<=nearest){nearest=wq2.distanceTo(pos);hit={q:wq2,id:a.b.id,tile:null,localPos:q2}}
@@ -2570,12 +2535,11 @@ function shoot(dt){
   }
  }
 
- // Allow grappling onto all 3D billboards (standing or during first 2s of building collapse)!
+ // Allow grappling onto all 3D billboards (standing or falling)!
  for(const s of signs){
   const a=remnants.get(s.b.id)
   if(a){
    const t=age-a.start
-   if(t>=solidDelay)continue
    const p0=a.parts[0];poseBand(a,p0,t)
    if(pos.distanceTo(p0.center)>p0.radius+s.w+range)continue
    invMatrix.copy(p0.matrix).invert()
@@ -2606,7 +2570,7 @@ function step(dt){
  if(hook&&!hook.hit)shoot(dt)
  if(hook){
   let rem=remnants.get(hook.id)
-  if(rem&&age-rem.start<solidDelay&&hook.localPos){
+  if(rem&&hook.localPos){
    let s=rem.parts[0];poseBand(rem,s,age-rem.start)
    hook.pos.copy(hook.localPos).applyMatrix4(s.matrix)
   }else if(dead.has(hook.id)||(hook.tile&&!intact(hook.tile))){
@@ -2676,10 +2640,9 @@ function step(dt){
  else p[k]=old[k]
  vel[k]=0
  }}
- // Solid OBB collision against tilting buildings during their first 2 seconds before fading.
+ // Solid OBB collision against tilting buildings throughout their descent.
  for(let a of remnants.values()){
   let t=age-a.start
-  if(t>=solidDelay)continue
   let s=a.parts[0];poseBand(a,s,t)
   if(p.distanceToSquared(s.center)>(s.radius+4)*(s.radius+4))continue
   invMatrix.copy(s.matrix).invert()
@@ -3511,7 +3474,7 @@ function frame(now){
  const uniforms=stretch.uniforms
  uniforms.px.value.set(1/W,1/H)
  R.setRenderTarget(target);R.render(S,C)
- if(cores.count||bits.count){
+ if(bits.count){
  if(viewport.value.x!==W||viewport.value.y!==H){
  backdrop.value.dispose();backdrop.value=new T.FramebufferTexture(W,H);viewport.value.set(W,H)
  }
