@@ -19,7 +19,20 @@ async function ensure(db){
    "CREATE TABLE IF NOT EXISTS scores(pid TEXT PRIMARY KEY, name TEXT NOT NULL, meters INTEGER NOT NULL, duration INTEGER NOT NULL, updated INTEGER NOT NULL, week_meters INTEGER NOT NULL DEFAULT 0, week_duration INTEGER NOT NULL DEFAULT 0, week_start INTEGER NOT NULL DEFAULT 0, ip TEXT);" +
    "CREATE INDEX IF NOT EXISTS scores_all ON scores(meters DESC, updated ASC);" +
    "CREATE INDEX IF NOT EXISTS scores_week ON scores(week_start, week_meters DESC, updated ASC);"
-  ).catch(e=>{init=null;throw e})
+  ).then(async()=>{
+   // Archive the confirmed December probe batch atomically. Keep the original
+   // scores and flags together for recovery, without affecting visit counters.
+   const cutoff=Date.parse('2026-12-22T12:23:55Z')
+   await db.exec("CREATE TABLE IF NOT EXISTS score_archive_20261222 AS SELECT scores.*,region FROM scores LEFT JOIN score_regions USING(pid) WHERE 0;\nCREATE UNIQUE INDEX IF NOT EXISTS archive_20261222_key ON score_archive_20261222(pid,updated);")
+   await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO score_archive_20261222
+     SELECT s.*,r.region FROM scores s JOIN score_regions r USING(pid)
+     WHERE s.name='probe' AND r.region='SG' AND s.updated<=?
+     AND (s.meters>=300000 OR s.ip IN (SELECT ip FROM scores WHERE name='probe' AND meters>=300000 AND updated<=?))`).bind(cutoff,cutoff),
+    db.prepare(`DELETE FROM score_regions WHERE pid IN (SELECT pid FROM scores JOIN score_archive_20261222 USING(pid,updated,name,meters))`),
+    db.prepare(`DELETE FROM scores WHERE EXISTS (SELECT 1 FROM score_archive_20261222 a WHERE a.pid=scores.pid AND a.updated=scores.updated AND a.name=scores.name AND a.meters=scores.meters)`)
+   ])
+  }).catch(e=>{init=null;throw e})
  }
  await init
 }
