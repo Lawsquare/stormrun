@@ -1,6 +1,6 @@
 # Stormrun leaderboard incident report
 
-**22 December 2026 ? Production ? v1.43**
+**22 December 2026 - Production - v1.43**
 
 The cleanup removed 25 test entries from the all-time leaderboard. Seven entries remained, and the highest displayed distance returned to 37,784 m. The temporary cleanup code has been removed. Preventing repeat submissions remains open.
 
@@ -33,5 +33,5 @@ The incident shows that test scores reached the public leaderboard. The exact su
 
 ## Deployment history
 
-- [c875e5c ? Archive and remove the test batch](https://github.com/Lawsquare/stormrun/commit/c875e5c101fd72aff91492f62b38956bc1543492)
-- [b0d43a7 ? Remove the one-time cleanup task](https://github.com/Lawsquare/stormrun/commit/b0d43a7c3085d97436c3dba0dc66d9dbde2f6769)
+- [c875e5c - Archive and remove the test batch](https://github.com/Lawsquare/stormrun/commit/c875e5c101fd72aff91492f62b38956bc1543492)
+- [b0d43a7 - Remove the one-time cleanup task](https://github.com/Lawsquare/stormrun/commit/b0d43a7c3085d97436c3dba0dc66d9dbde2f6769)
