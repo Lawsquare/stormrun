@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": false
+  },
+  "include": [
+    "src/game/globals.d.ts",
+    "src/game/config.js",
+    "src/game/i18n.js",
+    "src/game/result.js",
+    "src/game/audio.js",
+    "src/game/leaderboard.js"
+  ]
+}

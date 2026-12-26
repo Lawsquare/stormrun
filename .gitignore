@@ -1,5 +1,7 @@
 node_modules/
 *.jpg
 *.png
+!public/flags.png
+!dist/flags.png
 .DS_Store
 Thumbs.db

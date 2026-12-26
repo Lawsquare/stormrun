@@ -2,5 +2,25 @@
   "dependencies": {
     "playwright": "^1.66.0",
     "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  },
+  "version": "1.43.0",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "format": "prettier --write \"src/game/**/*.js\" \"scripts/**/*.mjs\" \"functions/**/*.js\"",
+    "format:check": "prettier --check \"src/game/**/*.js\" \"scripts/**/*.mjs\" \"functions/**/*.js\"",
+    "lint": "eslint src/game scripts functions",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "npm run smoke"
   }
 }

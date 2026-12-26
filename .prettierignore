@@ -1,0 +1,8 @@
+dist/
+node_modules/
+Redshift.html
+package-lock.json
+src/index.html
+src/styles.css
+src/dashboard.html
+src/advertise.html
