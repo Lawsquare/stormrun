@@ -1,4 +1,4 @@
-const APP_VERSION='v1.44'
+const APP_VERSION='v1.45'
 if(typeof verTag!=='undefined')verTag.textContent=APP_VERSION
 const T=THREE,V=(...a)=>new T.Vector3(...a),R=new T.WebGLRenderer({canvas:world,antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(75,1,.4,3800),g=fx.getContext('2d')
 let W,H
@@ -3052,7 +3052,8 @@ function step(dt){
  }
  const supported=supportedAt(p)
  if(supported&&vel.y<=0&&p.y>waterHeight(p)+.7)jumpsLeft=2
- if(p.y!==old.y||!supported)flight+=old.distanceTo(p)
+ // Count only net forward displacement from spawn (jumping in place, strafing, or flying backward never adds distance)
+ flight=Math.max(flight,Math.max(0,spawn.z-p.z))
  crawler.contact()
  if(mode!=='play')return
  checkFlood(dt)
